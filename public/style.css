@@ -278,3 +278,7 @@ dialog{max-height:90dvh}
 dialog textarea{color:inherit;border:1px solid var(--field-border);border-radius:9px;padding:12px;font:13px/1.6 monospace;resize:vertical;width:100%}
 @media(max-width:1040px){header .wrap{flex-wrap:wrap;height:auto;padding-top:12px;gap:5px}nav{order:3;width:100%;height:48px;overflow:auto;justify-content:space-between} .account{margin-left:auto}}
 @media(max-width:600px){.route{padding:18px}.opsnav{gap:14px}.opsnav button{font-size:13px}.finance .stat strong{font-size:17px}.toolbar .tools{justify-content:space-between;width:100%}.route .tools{gap:14px}.summary{line-height:1.9}.opsnote{font-size:12px}}
+
+@media (min-width:1441px){
+  .wrap{width:min(90%,calc(100% - 220px),1980px)}
+}

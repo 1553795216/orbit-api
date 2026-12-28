@@ -357,3 +357,26 @@ pre span{color:var(--code-key)}
  .scroll td:nth-child(3):before{content:'未命中输入'}
  .scroll td:nth-child(4):before{content:'输出'}
 }
+
+/* Extend the desktop grid continuously from the 1440px layout. */
+@media (min-width:1441px){
+  .shell{width:min(86%,calc(100% - 240px),1980px)}
+  header .row{height:clamp(78px,5.4vw,96px)}
+  header nav{font-size:clamp(15px,1.04vw,18px)}
+  header .actions,.button.navbtn{font-size:clamp(14px,.97vw,16px)}
+  .wordmark{font-size:clamp(23px,1.6vw,29px)}
+  .brand-mark{width:1.78em;height:1.48em}
+  .brand-product{font-size:clamp(16px,1.11vw,20px)}
+  .hero .shell{min-height:clamp(622px,min(43.2vw,max(650px,69vh)),960px)}
+  .intro h1{font-size:clamp(74px,min(5.1vw,max(78px,9.6vh)),118px)}
+  .intro p{font-size:clamp(17.5px,1.21vw,24px)}
+  .intro .button{font-size:clamp(16px,1.11vw,20px);height:3.06em;min-width:9.3em}
+  .intro .actions{gap:clamp(16px,1.1vw,24px);margin-top:clamp(48px,3.33vw,64px)}
+  .release{font-size:clamp(13px,.9vw,16px)}
+  .featured h2,.landing h2{font-size:clamp(28px,1.95vw,38px)}
+  .grid{gap:clamp(22px,1.53vw,34px)}
+}
+
+@media (min-width:1840px){
+  .grid.tiles-compact{grid-template-columns:repeat(4,minmax(0,1fr))}
+}

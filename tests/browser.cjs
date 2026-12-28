@@ -32,6 +32,23 @@ const {once}=require('node:events')
     await p.click('#osel-pop .osel-option[data-value="'+value+'"]')
     await p.waitForSelector('#osel-pop',{state:'hidden'})
   }
+  // Check the same page through fullscreen transitions and back to the original window.
+  const wide=await browser.newPage({reducedMotion:'reduce'})
+  await wide.goto(base)
+  await wide.locator('#heroCta').waitFor()
+  for(const [width,height] of [[1440,900],[1920,1080],[2560,1440],[1440,900]]){
+    await wide.setViewportSize({width,height})
+    const layout=await wide.evaluate(()=>{
+      const box=s=>document.querySelector(s).getBoundingClientRect()
+      const hero=box('.hero .shell')
+      return {width:hero.width,overflow:document.documentElement.scrollWidth>innerWidth,
+        aligned:['header .shell','.featured','footer .shell'].every(s=>Math.abs(box(s).left-hero.left)<1),
+        fits:box('#heroCta').bottom<innerHeight&&box('.intro h1').right<=box('.portrait').left}
+    })
+    assert(!layout.overflow&&layout.aligned&&layout.fits,JSON.stringify(layout))
+    assert(width===1440?layout.width===1200:layout.width>=width*.77)
+  }
+  await wide.close()
   // 鼠标停在下边缘时，按钮必须始终留在原位并可点击。
   for(const width of [587,1440]){
     const check=await browser.newPage({viewport:{width,height:725},reducedMotion:'no-preference'})
