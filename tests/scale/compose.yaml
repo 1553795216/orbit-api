@@ -1,0 +1,31 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: ${PGPASS}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server","--save","","--appendonly","no"]
+  bench:
+    build: ../..
+    ulimits:
+      nofile: 65536
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_started}
+    environment:
+      NODES: ${NODES:-1}
+      ROUNDS: ${ROUNDS:-12}
+      DB: postgres://postgres:${PGPASS}@postgres/postgres
+    volumes:
+      - ./load.mjs:/app/load.mjs:ro
+      - ../../rates.example.json:/app/rates.example.json:ro
+    command: ["node","load.mjs"]
+networks:
+  default:
+    internal: true

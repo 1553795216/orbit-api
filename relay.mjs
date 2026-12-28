@@ -30,7 +30,7 @@ export async function relay(req,res,body,store,config){
   const key=req.headers.authorization?.match(/^Bearer (sk-(?:lc|orb)-[\w-]{43})$/)?.[1]
   check(key,'请提供有效的 API Key',401)
   if(req.url==='/v1/models'){
-    const k=store.one('SELECT model FROM keys k JOIN accounts a ON a.id=k.uid WHERE digest=? AND k.active AND a.active AND (NOT k.expires OR k.expires>?)',hash(key),Date.now())
+    const k=store.fast?await store.fast('lookup',{digest:hash(key)}):store.one('SELECT model FROM keys k JOIN accounts a ON a.id=k.uid WHERE digest=? AND k.active=1 AND a.active=1 AND (k.expires=0 OR k.expires>?)',hash(key),Date.now())
     check(k,'无效或已停用的 API Key',401)
     return {object:'list',data:Object.keys(models).filter(m=>!k.model||k.model===m).map(id=>({id,object:'model',owned_by:vendor[id]||'orbit'}))}
   }
@@ -46,28 +46,50 @@ export async function relay(req,res,body,store,config){
   if(stream)body.stream_options={include_usage:true}
   else delete body.stream_options
   const worst={hit:0,input:Buffer.byteLength(JSON.stringify(body))+128*(messages.length+(body.tools?.length||0))+512,output:max_tokens}
-  const rates=models[model][peak(Date.now(),holidays)?'peak':'off']
+  const period=peak(Date.now(),holidays)?'peak':'off'
   const tried=new Set()
-  let provider,baseRates,reservedAt
-  const id=store.reserve(key,model,rates,worst,rpm,concurrency,(request,snapshot,ts)=>{
-    baseRates=snapshot
-    reservedAt=ts
-    provider=channels.assign(request,snapshot,ts,worst,tried)
-    return provider
-  })
+  let id,provider,baseRates,reservedAt
+  if(store.fast){
+    const r=await store.fast('reserve',{digest:hash(key),model,period,base:config.baseModels[model][period],
+      rpm,concurrency,worst,ids:channels.ids})
+    id=r.id
+    provider=channels.provider(r.channel)
+    baseRates=r.rates
+    reservedAt=r.ts
+  }else{
+    id=store.reserve(key,model,models[model][period],worst,rpm,concurrency,(request,snapshot,ts)=>{
+      baseRates=snapshot
+      reservedAt=ts
+      provider=channels.assign(request,snapshot,ts,worst,tried)
+      return provider
+    })
+  }
   res.setHeader('X-Request-Id',id)
   const timer=AbortSignal.timeout(180000)
-  let done=false, savedId=false
+  let done=false, savedId=false,upstream
   function remember(value){
     if(!savedId&&typeof value==='string'&&/^[a-zA-Z0-9_.:-]{1,160}$/.test(value)){
-      store.run('UPDATE calls SET upstream=? WHERE id=?',value,id)
+      upstream=value
+      if(store.fast&&stream)store.fast('remember',{id,upstream}).catch(()=>console.error('上游请求编号将在结算时补写',id))
+      if(!store.fast)store.run('UPDATE calls SET upstream=? WHERE id=?',value,id)
       savedId=true
     }
   }
-  let started,status=0,outcome='unknown'
+  let started,status=0,sent=false
+  const attempt=result=>sent?{channel:provider.id,started,status,result}:null
+  async function finish(state,u){
+    const result=state==='ok'?'ok':state==='failed'?'rejected':'unknown'
+    const ok=store.fast?await store.fast('finish',{id,state,u,upstream,attempt:attempt(result)}):store.settle(id,state,u)
+    done=true
+    if(!store.fast&&sent)channels.record(id,provider.id,started,status,ok?result:'unknown')
+    return ok
+  }
   try{
     let resp
     while(true){
+      sent=false
+      await config.limiter.charge(worst.input+worst.output)
+      sent=true
       started=Date.now()
       status=0
       resp=await provider.send(body,timer)
@@ -75,7 +97,8 @@ export async function relay(req,res,body,store,config){
       // Retry only an explicit rejection before any response data is forwarded.
       if(!rejected(status))break
       tried.add(provider.id)
-      const next=store.tx(()=>{
+      const next=store.fast?channels.provider(await store.fast('handoff',{id,rates:baseRates,ts:reservedAt,worst,
+        ids:channels.ids.filter(k=>!tried.has(k)),attempt:attempt('rejected')})):store.tx(()=>{
         const candidate=channels.assign(id,baseRates,reservedAt,worst,tried)
         if(candidate)channels.record(id,provider.id,started,status,'rejected')
         return candidate
@@ -89,9 +112,7 @@ export async function relay(req,res,body,store,config){
       resp.body?.cancel().catch(()=>{})
       const clientError=[400,422,429].includes(resp.status)
       const ambiguous=resp.status>=500||resp.status===408
-      outcome=ambiguous?'unknown':'rejected'
-      store.settle(id,ambiguous?'review':'failed')
-      done=true
+      await finish(ambiguous?'review':'failed')
       check(false,clientError?'上游未接受请求，请检查参数或稍后重试':'上游暂不可用',clientError?resp.status:502)
     }
     if(!stream){
@@ -99,9 +120,7 @@ export async function relay(req,res,body,store,config){
       remember(json.id)
       check(Array.isArray(json.choices)&&json.choices.length,'上游响应异常',502)
       const u=usage(json.usage)
-      check(store.settle(id,'ok',u),'用量异常，待核对',502)
-      outcome='ok'
-      done=true
+      check(await finish('ok',u),'用量异常，待核对',502)
       return json
     }
     check(resp.headers.get('content-type')?.includes('text/event-stream'),'上游流格式异常',502)
@@ -130,16 +149,12 @@ export async function relay(req,res,body,store,config){
       if(ended)break
     }
     check(ended&&u,'流缺少结算信息',502)
-    check(store.settle(id,'ok',u),'用量异常，待核对',502)
-    outcome='ok'
-    done=true
+    check(await finish('ok',u),'用量异常，待核对',502)
     res.end('data: [DONE]\n\n')
   }catch(e){
-    if(!done&&store.one('SELECT state FROM calls WHERE id=?',id)?.state==='pending')store.settle(id,'review')
+    if(!done)await finish(sent?'review':'failed')
     if(res.headersSent){res.end('data: {"error":{"message":"请求中断，请按请求编号核对账单"}}\n\n');return}
     if(e.status)throw e
     check(false,'上游超时或响应异常，请按请求编号核对账单',502)
-  }finally{
-    channels.record(id,provider.id,started,status,outcome)
   }
 }

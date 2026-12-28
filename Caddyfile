@@ -7,6 +7,15 @@
     request_body {
         max_size 512KB
     }
+    reverse_proxy /v1/* {$RELAY_TARGETS:relay:3180} {
+        lb_policy least_conn
+        header_up X-Real-IP {remote_host}
+        flush_interval -1
+        health_uri /healthz
+        health_headers {
+            Host {$DOMAIN}
+        }
+    }
     reverse_proxy relay:3180 {
         header_up X-Real-IP {remote_host}
         flush_interval -1

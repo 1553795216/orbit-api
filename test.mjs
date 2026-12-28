@@ -5,9 +5,12 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {once} from 'node:events'
 import {createApp} from './server.mjs'
-import {peak,fee,openStore,unit} from './store.mjs'
+import {peak,fee,openStore,unit,secret} from './store.mjs'
 import {simulated} from './relay.mjs'
 const rates=JSON.parse(readFileSync(new URL('rates.example.json',import.meta.url)))
+async function databaseUrl(t){
+  if(process.env.TEST_PG)return (await import('./tests/infra.mjs')).isolatedDatabase(t)
+}
 const pass='test-password-unique'
 const model='deepseek-v4.1-flash'
 test('Beijing rate windows and integer billing',()=>{
@@ -30,7 +33,7 @@ test('API, ledger and scope',async t=>{
     return simulated(b)
   }
   const path=join(mkdtempSync(join(tmpdir(),'lc-test-')),'test.sqlite')
-  const {store,server}=await createApp({...rates,path,upstream,adminPass:pass,rpm:50,concurrency:3})
+  const {store,server}=await createApp({...rates,databaseUrl:await databaseUrl(t),path,upstream,adminPass:pass,rpm:50,concurrency:3})
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
   const base='http://127.0.0.1:'+server.address().port
@@ -54,6 +57,8 @@ test('API, ledger and scope',async t=>{
   const state=await post('state',{},client)
   const id=state.keys[0].id
   await t.test('customer data and credentials isolated',async()=>{
+    assert.doesNotMatch(JSON.stringify(state),/"(cost|costRatio|costRef|actual|costHold)":/)
+    assert.deepEqual((await post('state',{},admin)).models[model].off.cost,rates.models[model].off.cost)
     assert.equal(state.accounts.length,1)
     assert.equal(state.accounts[0].balance,50*unit)
     assert(!JSON.stringify(state).includes(token))
@@ -210,7 +215,7 @@ test('real HTTP transport to loopback provider, fragmented SSE, rate limit and l
 })
 
 test('public portal, registration review and isolated customer console',async t=>{
-  const {server,store}=await createApp({...rates,path:':memory:',adminPass:pass,rpm:60,concurrency:4,upstream:simulated})
+  const {server,store}=await createApp({...rates,databaseUrl:await databaseUrl(t),path:':memory:',adminPass:pass,rpm:60,concurrency:4,upstream:simulated})
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
   t.after(()=>{server.close();store.db.close()})
@@ -307,7 +312,7 @@ test('channel endpoints come from the environment and only allow same-origin bal
 test('channel handoff, caps, reports, admin-only controls and durable pricing',async t=>{
   const file=join(mkdtempSync(join(tmpdir(),'orbit-ops-')),'ledger.sqlite')
   let mode='reject',failSync=false,release,primary=0,secondary=0
-  const config={...rates,path:file,adminPass:pass,rpm:60,concurrency:4,providers:[
+  const config={...rates,databaseUrl:await databaseUrl(t),path:file,adminPass:pass,rpm:60,concurrency:4,providers:[
     {id:'primary',name:'A',send:async b=>{
       primary++
       if(mode==='reject')return new Response('',{status:429})
@@ -463,16 +468,20 @@ test('channel handoff, caps, reports, admin-only controls and durable pricing',a
     await invoke()
   })
   await t.test('settings persist and file price can be restored',async()=>{
-    const reopened=await createApp(config)
-    try{
-      const sid=hash(root.slice(root.indexOf('=')+1))
-      assert(reopened.store.one('SELECT * FROM sessions WHERE digest=?',sid))
-      assert.equal(reopened.channels.snapshot(Date.now())[1].factor===80||reopened.channels.snapshot(Date.now())[0].factor===80,true)
-      reopened.server.listen(0,'127.0.0.1')
-      await once(reopened.server,'listening')
-      const catalog=await fetch('http://127.0.0.1:'+reopened.server.address().port+'/api/catalog',{method:'POST',headers:{'x-lc-console':'1'},body:'{}'})
-      assert.equal((await catalog.json()).models[model].off[1],3)
-    }finally{reopened.server.close();reopened.store.db.close()}
+    if(config.databaseUrl){
+      await assert.rejects(createApp(config),/已有网关/)
+    }else{
+      const reopened=await createApp(config)
+      try{
+        const sid=hash(root.slice(root.indexOf('=')+1))
+        assert(reopened.store.one('SELECT * FROM sessions WHERE digest=?',sid))
+        assert.equal(reopened.channels.snapshot(Date.now())[1].factor===80||reopened.channels.snapshot(Date.now())[0].factor===80,true)
+        reopened.server.listen(0,'127.0.0.1')
+        await once(reopened.server,'listening')
+        const catalog=await fetch('http://127.0.0.1:'+reopened.server.address().port+'/api/catalog',{method:'POST',headers:{'x-lc-console':'1'},body:'{}'})
+        assert.equal((await catalog.json()).models[model].off[1],3)
+      }finally{reopened.server.close();reopened.store.db.close()}
+    }
     await post('pricing',{model,reset:true})
     assert.deepEqual((await post('catalog')).models[model].off,rates.models[model].off.price)
   })
@@ -543,7 +552,7 @@ test('local burst of 100 simultaneous client requests preserves ledger and concu
   let unlock,started=0
   const gate=new Promise(resolve=>{unlock=resolve})
   const upstream=async b=>{started++;await gate;return simulated(b)}
-  const {server,store}=await createApp({...rates,path:':memory:',adminPass:pass,rpm:120,concurrency:8,upstream})
+  const {server,store}=await createApp({...rates,databaseUrl:await databaseUrl(t),path:':memory:',adminPass:pass,rpm:120,concurrency:8,upstream})
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
   t.after(()=>{unlock();server.close();store.db.close()})
@@ -671,10 +680,11 @@ test('model square ships vendor cards, search filters and the SDK guide',async()
 })
 
 test('Tencent TokenHub catalog: every model listed at 50% of official price with 40% cost',async()=>{
-  const {offers,orderedOffers,hotIds,vendors,officialSource,ratesFor,priceRatio,costRatio}=await import('./public/catalog.js')
+  const {offers,orderedOffers,hotIds,vendors,officialSource}=await import('./public/catalog.js')
   const {validateRates}=await import('./store.mjs')
   assert.equal(offers.length,45)
   assert.equal(new Set(offers.map(o=>o.id)).size,45)
+  const {priceRatio,costRatio,ratesFor}=await import('./rates.mjs')
   assert.equal(priceRatio,.5)
   assert.equal(costRatio,.4)
   assert.equal(officialSource.url,'https://cloud.tencent.com/document/product/1823/130055')
@@ -736,8 +746,86 @@ test('public catalog exposes all 45 models, official reference and vendor logos'
   }
   const script=await fetch(base+'/catalog.js')
   assert.equal(script.status,200)
+  assert.doesNotMatch(await script.text(),/costRatio|ratesFor|四折|基础成本/)
+  for(const path of ['/rates.mjs','/rates.json','/rates.example.json','/postgres.sql','/.env'])
+    assert.equal((await fetch(base+path)).status,404)
+  assert.doesNotMatch(JSON.stringify(catalog),/"cost":/)
   assert.match(script.headers.get('content-type'),/javascript/)
 })
+test('public catalog cannot disclose purchase assumptions',async()=>{
+  const catalog=await import('./public/catalog.js')
+  assert.equal(catalog.costRatio,undefined)
+  assert.equal(catalog.ratesFor,undefined)
+  assert.doesNotMatch(readFileSync('public/catalog.js','utf8'),/costRatio|ratesFor|四折|采购成本|基础成本/)
+})
+
+test('SQLite snapshot migration, rollback, restart and PostgreSQL identity', {skip:!process.env.TEST_PG},async t=>{
+  const {migrate}=await import('./migrate.mjs')
+  const {openPostgres}=await import('./postgres.mjs')
+  const url=await databaseUrl(t)
+  const file=join(mkdtempSync(join(tmpdir(),'orbit-migrate-')),'test.sqlite')
+  const src=openStore(file)
+  src.run("INSERT INTO accounts(id,name,balance) VALUES(7,'customer',?)",5000*unit)
+  src.run("INSERT INTO credits VALUES('pay',1,7,?,1)",5000*unit)
+  src.run("INSERT INTO calls(id,uid,state,hold) VALUES('open',7,'pending',120)")
+  src.run("INSERT INTO audit VALUES(1,7,'audit','row')")
+  src.run("INSERT INTO pricing VALUES('model','bad'||char(0))")
+  src.db.close()
+  await assert.rejects(createApp({...rates,path:file,databaseUrl:url,adminPass:pass,rpm:60,concurrency:4,upstream:simulated}),/先运行 migrate/)
+  assert.throws(()=>migrate(file,url),/invalid byte sequence|0x00/)
+  const fix=new DatabaseSync(file)
+  fix.exec("DELETE FROM pricing")
+  fix.close()
+  assert.equal(migrate(file,url).accounts,1)
+  assert.throws(()=>migrate(file,url),/非空/)
+  const dest=openPostgres(url)
+  try{
+    assert.equal(dest.one('SELECT balance FROM accounts').balance,5000*unit)
+    assert.equal(dest.one('SELECT state FROM calls').state,'review')
+    assert.equal(dest.run("INSERT INTO accounts(name) VALUES('next')").lastInsertRowid,8)
+    assert.equal(dest.one('SELECT target FROM audit').target,'row')
+  }finally{dest.db.close()}
+})
+
+test('Redis shares atomic IP windows with expiry and rejects unavailable connections',{skip:!process.env.TEST_REDIS},async()=>{
+  const {createLimiter}=await import('./limiter.mjs')
+  const {default:Redis}=await import('ioredis')
+  const url=process.env.TEST_REDIS
+  const a=await createLimiter(url),b=await createLimiter(url)
+  const inspector=new Redis(url)
+  const bucket='auth:'+secret()
+  try{
+    const hits=await Promise.all(Array.from({length:24},(_,i)=>(i%2?a:b).hit(bucket)))
+    assert.deepEqual(hits.sort((a,b)=>a-b),Array.from({length:24},(_,i)=>i+1))
+    const ttl=await inspector.pttl('orbit:rate:v1:'+hash(bucket))
+    assert(ttl>0&&ttl<=60000)
+    b.close()
+    await assert.rejects(b.hit(bucket),{status:503})
+  }finally{a.close();b.close();inspector.disconnect()}
+})
+
+test('HTTP gateway uses PostgreSQL and enforces Redis limits across restarts',
+  {skip:!process.env.TEST_PG||!process.env.TEST_REDIS},async t=>{
+    const config={...rates,databaseUrl:await databaseUrl(t),redisUrl:process.env.TEST_REDIS,
+      adminPass:pass,rpm:60,concurrency:4,upstream:simulated,proxy:true}
+    const ip='integration-'+secret()
+    for(let round=0;round<2;round++){
+      const {server,store}=await createApp(config)
+      server.listen(0,'127.0.0.1')
+      await once(server,'listening')
+      try{
+        const base='http://127.0.0.1:'+server.address().port
+        assert.equal((await fetch(base+'/healthz')).status,200)
+        const count=round===0?12:1
+        for(let i=0;i<count;i++){
+          const r=await fetch(base+'/api/login',{method:'POST',
+            headers:{'x-real-ip':ip,'x-lc-console':'1'},body:'{}'})
+          assert.equal(r.status,round===0?400:429)
+          await r.text()
+        }
+      }finally{server.close();store.db.close()}
+    }
+  })
 
 
 test('custom select component serves grouped model picker, search and keyboard support',async t=>{
@@ -760,3 +848,99 @@ test('custom select component serves grouped model picker, search and keyboard s
   assert(portal.includes('data-osel-icon="Monitor"'))
   assert(app.includes('data-osel-icon="Monitor"'))
 })
+
+test('global lease, bounded queue and official account quota across gateways',{skip:!process.env.TEST_REDIS},async()=>{
+  const {createLimiter}=await import('./limiter.mjs')
+  const scope=secret(),opts={scope,max:2,queueMs:120,upstreamRpm:2,upstreamTpm:10}
+  const a=await createLimiter(process.env.TEST_REDIS,opts),b=await createLimiter(process.env.TEST_REDIS,opts)
+  try{
+    const a1=await a.enter(),b1=await b.enter()
+    await assert.rejects(a.enter(),{status:429})
+    const waiting=b.enter()
+    await a1()
+    await (await waiting)()
+    await b1()
+    await a.charge(7)
+    await assert.rejects(b.charge(4),{status:429})
+    await b.charge(3)
+    await assert.rejects(a.charge(0),{status:429})
+  }finally{a.close();b.close()}
+})
+
+test('two gateways share holds across keys, pricing, global leases and account concurrency',
+  {skip:!process.env.TEST_PG||!process.env.TEST_REDIS},async t=>{
+    const database=await databaseUrl(t)
+    let release,started=0
+    const gate=new Promise(resolve=>{release=resolve})
+    const cfg={...rates,databaseUrl:database,redisUrl:process.env.TEST_REDIS,scope:secret(),
+      rpm:60,concurrency:2,maxConcurrency:3,proxy:true,adminPass:pass,
+      upstream:async body=>{started++;await gate;return simulated(body)}}
+    const main=await createApp(cfg),peer=await createApp({...cfg,replica:true})
+    const {store}=main
+    const apps=[main,peer]
+    t.after(()=>{release();for(const app of apps){app.server.close();app.store.db.close()}})
+    const urls=await Promise.all(apps.map(async({server})=>{
+      server.listen(0,'127.0.0.1')
+      await once(server,'listening')
+      return 'http://127.0.0.1:'+server.address().port
+    }))
+    assert.equal((await fetch(urls[1]+'/api/state')).status,404)
+    const tokens=[0,1,2,3].map(()=>'sk-orb-'+secret())
+    const price=[1,1,1],r={price,cost:price}
+    store.run('INSERT INTO pricing VALUES(?,?)',model,JSON.stringify({peak:r,off:r}))
+    const msg={model,max_tokens:256,messages:[{role:'user',content:'test'}]}
+    const hold=(Buffer.byteLength(JSON.stringify(msg))+128+512+256)*1000
+    for(let i=0;i<3;i++)store.run('INSERT INTO accounts(id,name,balance) VALUES(?,?,?)',i+2,'account'+i,i===0?hold:unit)
+    tokens.forEach((v,i)=>store.run('INSERT INTO keys(uid,digest,cap) VALUES(?,?,?)',i<2?2:i+1,hash(v),unit))
+    const invoke=async (node,i)=>{
+      const r=await fetch(urls[node]+'/v1/chat/completions',{method:'POST',
+        headers:{authorization:'Bearer '+tokens[i],'x-real-ip':cfg.scope},body:JSON.stringify(msg)})
+      await r.text()
+      return r.status
+    }
+    const jobs=[invoke(0,0),invoke(1,1)]
+    try{
+      assert.equal(await Promise.race(jobs),402)
+      assert.equal(store.one('SELECT sum(hold) n FROM calls').n,hold)
+      store.run('UPDATE accounts SET balance=? WHERE id=2',unit)
+      jobs.push(invoke(1,0))
+      const waitFor=async count=>{
+        for(let i=0;i<300&&started<count;i++)await new Promise(r=>setTimeout(r,5))
+        assert.equal(started,count)
+      }
+      await waitFor(2)
+      assert.equal(await invoke(0,1),429)
+      jobs.push(invoke(0,2))
+      await waitFor(3)
+      assert.equal(await invoke(1,3),429)
+      assert.equal(store.one('SELECT count(*) n FROM calls').n,3)
+    }finally{release()}
+    assert.deepEqual((await Promise.all(jobs)).sort(),[200,200,200,402])
+    assert.equal(store.one('SELECT sum(hold+costHold) n FROM calls').n,0)
+    assert.equal(store.one('SELECT balance FROM accounts WHERE id=2').balance,unit-2*34000)
+  })
+
+test('official RPM blocks excess attempts before sending and releases both holds',
+  {skip:!process.env.TEST_PG||!process.env.TEST_REDIS},async t=>{
+    let calls=0
+    const cfg={...rates,databaseUrl:await databaseUrl(t),redisUrl:process.env.TEST_REDIS,
+      scope:secret(),upstreamRpm:1,adminPass:pass,rpm:60,concurrency:6,
+      upstream:b=>{calls++;return simulated(b)}}
+    const {server,store}=await createApp(cfg)
+    server.listen(0,'127.0.0.1')
+    await once(server,'listening')
+    t.after(()=>{server.close();store.db.close()})
+    store.run("INSERT INTO accounts(id,name,balance) VALUES(2,'quota',?)",unit)
+    const key='sk-orb-'+secret()
+    store.run("INSERT INTO keys(uid,digest,cap) VALUES(2,?,?)",hash(key),unit)
+    for(const status of [200,429]){
+      const r=await fetch('http://127.0.0.1:'+server.address().port+'/v1/chat/completions',{
+        method:'POST',headers:{authorization:'Bearer '+key},
+        body:JSON.stringify({model,messages:[{role:'user',content:'test'}]})})
+      assert.equal(r.status,status)
+      await r.text()
+    }
+    assert.equal(calls,1)
+    assert.equal(store.one("SELECT count(*) n FROM calls WHERE state='failed' AND bill=0 AND hold=0 AND costHold=0").n,1)
+    assert.equal(store.one('SELECT count(*) n FROM attempts').n,1)
+  })

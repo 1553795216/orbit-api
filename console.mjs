@@ -28,7 +28,7 @@ export function consoleApi(store,config){
   }
   return async function api(req,res,action,b){
     const sid=hash(req.headers.cookie?.split(/; */).find(v=>v.startsWith(cookie+'='))?.slice(cookie.length+1)||'')
-    const me=one('SELECT a.* FROM accounts a JOIN sessions s ON a.id=s.uid WHERE s.digest=? AND s.expires>? AND a.active',sid,Date.now())
+    const me=one('SELECT a.* FROM accounts a JOIN sessions s ON a.id=s.uid WHERE s.digest=? AND s.expires>? AND a.active=1',sid,Date.now())
     if(action==='catalog')return portal.catalog(me)
     if(action==='status')return portal.status()
     if(action==='apply'){
@@ -36,24 +36,24 @@ export function consoleApi(store,config){
       check(/^[a-zA-Z0-9_.-]{4,40}$/.test(name),'账户名须为 4 至 40 位字母、数字、横线、下划线或点')
       const purpose=label(b.purpose,200)
       const pass=await password(b.pass)
-      check(!one('SELECT id FROM accounts WHERE name=? COLLATE NOCASE',name),'该账户名已被使用',409)
+      check(!one('SELECT id FROM accounts WHERE lower(name)=lower(?)',name),'该账户名已被使用',409)
       check(one('SELECT count(*) n FROM applications').n<1000,'申请队列已满，请稍后重试',429)
       run('INSERT INTO applications(name,pass,purpose,ts) VALUES(?,?,?,?)',name,pass,purpose,Date.now())
       return {ok:true}
     }
     if(action==='login'){
       const a=one('SELECT * FROM accounts WHERE name=?',label(b.name))
-      check(await verify(b.pass,a?.pass)&&a.active&&one('SELECT id FROM accounts WHERE id=? AND pass=? AND active',a.id,a.pass),'登录信息不正确或账户已停用',401)
+      check(await verify(b.pass,a?.pass)&&a.active&&one('SELECT id FROM accounts WHERE id=? AND pass=? AND active=1',a.id,a.pass),'登录信息不正确或账户已停用',401)
       return session(res,a.id)
     }
     if(action==='demo'&&demo){
       const id=b.role==='admin'?1:2
-      check(one('SELECT id FROM accounts WHERE id=? AND active',id),'演示账户已停用',403)
+      check(one('SELECT id FROM accounts WHERE id=? AND active=1',id),'演示账户已停用',403)
       return session(res,id)
     }
     if(action==='activate'){
       const pass=await password(b.pass)
-      const a=one('SELECT id FROM accounts WHERE invite=? AND active AND expiry>?',hash(String(b.token)),Date.now())
+      const a=one('SELECT id FROM accounts WHERE invite=? AND active=1 AND expiry>?',hash(String(b.token)),Date.now())
       check(a,'邀请链接已过期或已使用')
       run('UPDATE accounts SET pass=?,invite=NULL,expiry=NULL WHERE id=?',pass,a.id)
       run('DELETE FROM sessions WHERE uid=?',a.id)
@@ -67,7 +67,7 @@ export function consoleApi(store,config){
     check(me,'请重新登录',401)
     const admin=!!me.admin
     const log=(name,target)=>run('INSERT INTO audit VALUES(?,?,?,?)',Date.now(),me.id,name,String(target))
-    const scope=admin?'1':'c.uid='+Number(me.id)
+    const scope=admin?'1=1':'c.uid='+Number(me.id)
     if(action==='password'){
       check(await verify(b.old,me.pass),'当前密码不正确')
       const next=await password(b.pass)
@@ -92,21 +92,21 @@ export function consoleApi(store,config){
       const accounts=all(`SELECT id,name,balance,active,self,discount,dailyCap,low,pass IS NOT NULL AS activated,
         coalesce((SELECT sum(bill+hold) FROM calls WHERE uid=a.id AND ts>=?),0) todayUsed,
         coalesce((SELECT sum(hold) FROM calls WHERE uid=a.id AND hold>0),0) held
-        FROM accounts a WHERE NOT admin AND ${admin?'1':'id='+Number(me.id)} ORDER BY id DESC`,midnight(now))
+        FROM accounts a WHERE admin=0 AND ${admin?'1=1':'id='+Number(me.id)} ORDER BY id DESC`,midnight(now))
       const keys=all(`SELECT id,uid,name,mask,cap,spent,active,created,model,rpm,expires,
         coalesce((SELECT sum(hold) FROM calls WHERE kid=k.id AND hold>0),0) held
-        FROM keys k WHERE ${admin?'1':'uid='+Number(me.id)} ORDER BY id DESC`)
+        FROM keys k WHERE ${admin?'1=1':'uid='+Number(me.id)} ORDER BY id DESC`)
       const daily=all(`SELECT date(ts/1000,'unixepoch','+8 hours') d,model,count(*) n,sum(input+output) tokens,
-        sum(bill) bill,${admin?'sum(coalesce(actual,cost)) cost,':''} sum(state='review') review FROM calls c
+        sum(bill) bill,${admin?'sum(coalesce(actual,cost)) cost,':''} count(*) FILTER(WHERE state='review') review FROM calls c
         WHERE ${scope} AND ts>=? GROUP BY d,model ORDER BY d`,now-31*day)
       const credits=all('SELECT * FROM credits c WHERE '+scope+' ORDER BY ts DESC LIMIT 100')
       const vouchers=admin?all(`SELECT id,tail,ref,uid,amount,created,expires,
         CASE WHEN state='open' AND expires<=? THEN 'expired' ELSE state END status,updated
-        FROM vouchers ORDER BY status='open' DESC,id DESC LIMIT 100`,now):[]
+        FROM vouchers ORDER BY CASE WHEN state='open' AND expires>? THEN 1 ELSE 0 END DESC,id DESC LIMIT 100`,now,now):[]
       const review=one("SELECT count(*) n FROM calls c WHERE "+scope+" AND state='review'").n
       const applications=admin?all('SELECT id,name,purpose,ts FROM applications ORDER BY ts'):[]
       const deposits=all("SELECT * FROM deposits c WHERE "+scope+" ORDER BY state='open' DESC, ts DESC LIMIT 100")
-      return {ops:admin?config.ops.summary(now):undefined,overrides:admin?all('SELECT model FROM pricing').map(x=>x.model):undefined,vouchers,deposits,applications,me:{name:me.name,admin,id:me.id},demo,accounts,keys,daily,credits,now,today:date(now),rpm,concurrency,
+      return {ops:admin?{...config.ops.summary(now),capacity:config.limiter.stats()}:undefined,overrides:admin?all('SELECT model FROM pricing').map(x=>x.model):undefined,vouchers,deposits,applications,me:{name:me.name,admin,id:me.id},demo,accounts,keys,daily,credits,now,today:date(now),rpm,concurrency,
         review,peak:peak(now,holidays),models:admin?models:Object.fromEntries(Object.entries(models).map(([m,r])=>[m,{peak:{price:discounted(r.peak.price,me.discount)},off:{price:discounted(r.off.price,me.discount)}}]))}
     }
     if(action==='history'){
@@ -130,7 +130,7 @@ export function consoleApi(store,config){
       return {rows,stats}
     }
     const uid=admin?Number(b.uid):me.id
-    const owner=one('SELECT id,active FROM accounts WHERE id=? AND NOT admin',uid||0)
+    const owner=one('SELECT id,active FROM accounts WHERE id=? AND admin=0',uid||0)
     if(action==='key'){
       check(admin||me.self,'请联系管理员发放密钥',403)
       check(one('SELECT count(*) n FROM keys WHERE uid=?',uid).n<200,'单个客户最多创建 200 把密钥')
@@ -143,7 +143,8 @@ export function consoleApi(store,config){
       log('key',row.lastInsertRowid)
       return {token}
     }
-    if(action==='edit'){
+    if(action==='edit')return tx(()=>{
+      if(store.fast)one('SELECT id FROM accounts WHERE id=? FOR UPDATE',uid)
       check(admin||me.self,'请联系管理员修改密钥',403)
       const k=one('SELECT * FROM keys WHERE id=? AND uid=?',Number(b.id),uid)
       check(k,'密钥不存在',404)
@@ -159,7 +160,7 @@ export function consoleApi(store,config){
         log(b.active?'enable':'disable',k.id)
       }
       return {ok:true}
-    }
+    })
     if(action==='deposit'){
       check(!admin,'请使用客户账户提交申请',403)
       check(one("SELECT count(*) n FROM deposits WHERE uid=? AND state='open'",me.id).n<5,'请等待已有申请处理')
@@ -172,6 +173,7 @@ export function consoleApi(store,config){
     }
     function credit(account,amount,ref,actor=me.id){
       ensureFree(ref)
+      if(store.fast)one('SELECT id FROM accounts WHERE id=? FOR UPDATE',account)
       const held=one('SELECT coalesce(sum(hold),0) h FROM calls WHERE uid=? AND hold>0',account).h
       run('INSERT INTO credits VALUES(?,?,?,?,?)',ref,Date.now(),account,amount,actor)
       check(run('UPDATE accounts SET balance=balance+? WHERE id=? AND balance+? BETWEEN ? AND ?',amount,account,amount,held,5000000*unit).changes,'可用余额不足或余额超过 500 万')

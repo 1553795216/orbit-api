@@ -39,7 +39,8 @@ export function createChannels(store,config){
     check(typeof p.id==='string'&&/^[a-z][a-z0-9_-]{0,30}$/.test(p.id)&&!registry.has(p.id)&&
       typeof p.name==='string'&&p.name.trim()&&p.name.length<=40&&typeof p.send==='function','请检查渠道配置，标识必须唯一')
     registry.set(p.id,p)
-    run('INSERT OR IGNORE INTO channels(id,name,priority,low) VALUES(?,?,?,?)',p.id,p.name,(i+1)*10,config.demo?100*unit:0)
+    if(config.replica)return
+    run('INSERT INTO channels(id,name,priority,low) VALUES(?,?,?,?) ON CONFLICT(id) DO NOTHING',p.id,p.name,(i+1)*10,config.demo?100*unit:0)
     if(config.demo)run('UPDATE channels SET lastAt=(SELECT max(ts) FROM attempts WHERE channel=?),lastStatus=200 WHERE id=?',p.id,p.id)
   }))
   check(registry.size,'缺少渠道')
@@ -105,5 +106,5 @@ export function createChannels(store,config){
   function ready(now){
     return channels().some(c=>c.enabled&&c.cooldown<=now&&(!c.budget||spent(c.id,now)<c.budget))
   }
-  return {snapshot,refresh,sync,assign,record,ready,has:id=>registry.has(id)}
+  return {ids:[...registry.keys()],provider:id=>registry.get(id),snapshot,refresh,sync,assign,record,ready,has:id=>registry.has(id)}
 }

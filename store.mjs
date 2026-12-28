@@ -119,10 +119,14 @@ export function openStore(path){
       CREATE TABLE IF NOT EXISTS pricing(model TEXT PRIMARY KEY,rates TEXT NOT NULL);
     `)
   })
+  return ledger({db,run,one,all,tx})
+}
+
+export function ledger({db,run,one,all,tx}){
   function reserve(key,model,rates,worst,rpm,concurrency,assign){
     return tx(()=>{
       const ts=Date.now(), id='lc_'+secret().slice(0,22)
-      const k=one('SELECT k.*,a.balance,a.discount,a.dailyCap FROM keys k JOIN accounts a ON k.uid=a.id WHERE k.digest=? AND k.active AND a.active',hash(key))
+      const k=one('SELECT k.*,a.balance,a.discount,a.dailyCap FROM keys k JOIN accounts a ON k.uid=a.id WHERE k.digest=? AND k.active=1 AND a.active=1',hash(key))
       check(k&&(!k.expires||k.expires>ts),'无效、过期或已停用的 API Key',401)
       check(!k.model||k.model===model,'该密钥无此模型权限',403)
       const stats=one("SELECT count(*) n FROM calls WHERE uid=? AND ts>=?",k.uid,ts-60000)

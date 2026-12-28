@@ -1,0 +1,33 @@
+# Overlay for compose.yaml + compose.infra.yaml. Keep one admin and one API-only relay.
+services:
+  replica:
+    build: .
+    restart: unless-stopped
+    read_only: true
+    stop_grace_period: 220s
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    env_file: .env
+    environment:
+      ADMIN_PASSWORD: ""
+      RELAY_ONLY: "1"
+      PUBLIC_ORIGIN: https://${DOMAIN:?Provide DOMAIN in .env}
+      TRUST_PROXY: "1"
+      DATABASE_URL: postgresql://orbit:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/orbit
+      REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD}@redis:6379/0
+    volumes:
+      - ./rates.json:/app/rates.json:ro
+    depends_on:
+      relay:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3180/healthz',{headers:{host:process.env.DOMAIN}},r=>process.exit(r.statusCode===200?0:1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+  edge:
+    environment:
+      RELAY_TARGETS: "relay:3180 replica:3180"
+    depends_on:
+      replica:
+        condition: service_healthy

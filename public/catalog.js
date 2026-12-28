@@ -1,10 +1,7 @@
 // 腾讯云 TokenHub 在线推理价目表（2026-12-24，以广州站为准，独占型号单列地域）。
 // 官方目录价：人民币元 / 百万 Tokens，顺序为 [缓存命中输入, 未命中输入, 输出]；未单列的缓存项按普通输入计价。
-// 本站对外售价 = 官方目录价 × 0.5（五折），基础成本按官方目录价 × 0.4（腾讯系四折渠道价）估算，见 rates.example.json。
 // 长上下文阶梯档（minimax-m3、qwen3.5-plus 超过阈值的部分）与 Kimi 缓存写入价未纳入网关计费，均按基础档展示。
 export const officialSource = { url: 'https://cloud.tencent.com/document/product/1823/130055', date: '2026-12-24' }
-export const priceRatio = 0.5
-export const costRatio = 0.4
 
 // 厂商展示名与标志（标志来自 Lucide 之外的 LobeHub Icons，MIT，见 public/lobe-LICENSE.txt）。
 export const vendors = {
@@ -75,17 +72,3 @@ export const orderedOffers = [
 ]
 
 export const byId = new Map(offers.map(offer => [offer.id, offer]))
-
-// 费率保留三位小数（0.001 元 / 百万 Tokens）。
-const round = value => Math.round(value * 1000) / 1000
-const scale = (rates, ratio) => rates.map(value => round(value * ratio))
-
-/** 由官方目录价生成网关费率：price 为五折对外售价，cost 为四折基础成本；平价模型的高低谷相同。 */
-export function ratesFor(offer) {
-  const off = offer.official.off
-  const peak = offer.official.peak || off
-  return {
-    off: { price: scale(off, priceRatio), cost: scale(off, costRatio) },
-    peak: { price: scale(peak, priceRatio), cost: scale(peak, costRatio) },
-  }
-}

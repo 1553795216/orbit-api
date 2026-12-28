@@ -20,7 +20,7 @@ Orbit API 面向按用量付费的签约客户。客户使用平台签发的密�
 | --- | --- | --- |
 | **独立密钥**<br>审核开户申请，按客户设置折扣，按密钥限制模型与累计消费。 | **多渠道调度**<br>按优先级和日预算选择上游，支持普通响应和流式输出。 | **预付费账本**<br>预占额度，按实际用量结算，按客户、模型或渠道核对毛利。 |
 
-**适用范围**　单机部署，使用 Node.js 24.24 和内置 SQLite。支持计量字段一致的 OpenAI Chat Completions 兼容上游。界面支持日间与夜间外观，沿用良策 AI 公司标志并提供官网入口。收款需线下核实，当前未集成在线收单、开票或多节点容灾。
+**适用范围**　Node.js 24.24 网关，可使用 PostgreSQL 与 Redis，兼容内置 SQLite。支持计量字段一致的 OpenAI Chat Completions 兼容上游。界面支持日间与夜间外观，沿用良策 AI 公司标志并提供官网入口。收款需线下核实，当前未集成在线收单、开票或多节点容灾。
 
 ## 本地预览
 
@@ -49,7 +49,7 @@ sequenceDiagram
     autonumber
     participant C as 客户应用
     participant G as Orbit 网关
-    participant D as SQLite 账本
+    participant D as PostgreSQL 或 SQLite 账本
     participant U as DeepSeek 或兼容上游
     C->>G: POST /v1/chat/completions + 客户密钥
     G->>D: 校验权限和限额，预占余额并选取渠道
@@ -184,6 +184,72 @@ rates.example.json 为腾讯云 TokenHub 全系模型的示例费率，由 publi
 
 价目参考 [腾讯云 TokenHub 在线推理价格](https://cloud.tencent.com/document/product/1823/130055) 与 [DeepSeek 价格](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)；上游协议参考 [DeepSeek 开放平台协议](https://cdn.deepseek.com/policies/zh-CN/deepseek-open-platform-terms-of-service.html)。
 
+### PostgreSQL 与 Redis
+
+新部署建议使用 [Compose 扩展配置](compose.infra.yaml)。在项目根目录的 `.env` 里设置以下三项。用 `openssl rand -hex 32` 分别生成两个密码，替换占位符。不要提交 `.env` 和备份。Compose 内部通过服务名连接，数据库与 Redis 均不映射宿主机端口。
+
+```dotenv
+COMPOSE_FILE=compose.yaml:compose.infra.yaml
+POSTGRES_PASSWORD=替换为随机十六进制密码
+REDIS_PASSWORD=替换为另一串随机十六进制密码
+```
+
+- **账本**　PostgreSQL 16 的 `pgdata` 卷保存账户、会话、密钥摘要、费率覆盖、预占、调用、渠道和资金流水。金额以十亿分之一元为单位，用 BIGINT 存储。对话转发使用异步连接池，按账户加锁预占，等待模型响应期间不占数据库连接。管理操作保留专用同步连接和会话锁，不支持事务级代理连接池。连接中断时先恢复数据库，再重启 relay，并核对未完成订单。
+- **限流**　Redis 7 按来源 IP 和入口区分认证、控制台、网关的 60 秒计数，键名只包含前缀和摘要。计数跨网关重启保留，Redis 重启会清空。已配置的 Redis 不可用时拒绝业务请求，运行中返回 503，恢复连接后继续处理。余额、客户及密钥限额仍由账本控制。
+- **可选配置**　已有外部服务时，无需设置 COMPOSE_FILE，可单独配置 `DATABASE_URL` 和 `REDIS_URL`。使用专用数据库和独立 Redis，外部连接请配置证书校验和加密。未配置时沿用 SQLite 与进程内限流。直接运行 Node 服务时先 `pnpm install --frozen-lockfile` 并通过进程环境传入变量。演示模式始终使用内存 SQLite 和本地限流。
+- **成本隔离**　公开的模型目录只含模型资料与参考价。采购比例和费率生成逻辑在服务端 [rates.mjs](rates.mjs)，实际采购价只在服务端账本和授权管理员接口使用。请勿将仓库根目录作为网站静态目录。
+
+#### 旧 SQLite 账本切换
+
+新装空库直接进入「容器启动」。已有账本应先在旧配置下停写，确认无在途请求并按下方 SQLite 步骤完成核账和异地备份，再执行 `docker compose stop relay`。保留原项目名、目录和 ledger 卷。启用上述三项配置后执行：
+
+```sh
+docker compose config --services
+docker compose build relay
+docker compose up -d postgres redis
+docker compose run --rm relay node migrate.mjs
+docker compose run --rm relay node finance.mjs
+```
+
+先确认服务清单包含 postgres 和 redis。迁移只读访问 SQLite，仅允许写入空目标账本，按表核对行数、余额和密钥消费，失败回滚。未完成请求转为待核对。逐项核实后再启动网关，核对管理员、客户、密钥和历史账单后开放流量。若导入失败，请保持停写并排查原因，勿删除数据卷。未产生新写入前可撤销新配置恢复旧服务。切换后已有新交易时，不可直接切回旧卷。
+
+#### PostgreSQL 核账与备份
+
+```sh
+docker compose exec -T relay node finance.mjs
+umask 077
+docker compose exec -T postgres pg_dump -U orbit -d orbit -Fc > "orbit-$(date +%Y%m%d-%H%M%S).dump"
+```
+
+核账检查业务流水，不替代物理完整性检查。确认导出命令成功，将备份加密异地保存。恢复演练使用独立空库和 `pg_restore --exit-on-error --single-transaction`，重新核账并核对快照时间以后的交易，再决定是否切换。Redis 不存财务数据。
+
+### 并发配置与官方账户配额
+
+| 变量 | 默认值 | 如何使用 |
+| --- | --- | --- |
+| `MAX_CONCURRENCY` | PostgreSQL 和 Redis 都启用时 1000，其他模式 120 | 同时处理的对话请求数，所有转发节点共用。登录、控制台和查询模型另有限制。 |
+| `UPSTREAM_CONCURRENCY` | 0 | 填供应商为账户开通的并发数。正数时取它与平台上限的较小值。 |
+| `UPSTREAM_RPM` / `UPSTREAM_TPM` | 0 | 依赖 Redis，按最近 60 秒内每次上游尝试分别统计。TPM 以请求字节数、消息开销与最大输出估算，可能比实际消耗高。 |
+| `PG_POOL_SIZE` | 16 | 各进程异步连接池大小，另保留一条管理连接。数据库还需预留备份、核账和其他服务的连接数。 |
+| `QUEUE_MS` | 0 | 默认满载立即返回 429。可选 1–3000 毫秒的短暂等待，每进程最多允许两倍并发上限的请求等候，不保证先后顺序。 |
+| `LIMIT_SCOPE` | default | 同一集群的并发和上游分钟配额使用相同名称。IP 限流仍按入口和地址区分。 |
+
+客户层的 `RPM` 和 `CONCURRENCY` 仍默认 60 和 6，跨密钥、跨节点生效。Redis 并发名额会在请求结束时释放，异常退出约 4 分钟后回收。Redis 重启会清空计数，维护前应先排空请求。配置 Redis 后若不可用，拒绝新的业务请求。
+
+**官方渠道**　用服务端环境变量配置主密钥和已授权的备用密钥。当前所有渠道按同一个账户的总配额保守管理，增加密钥不会放宽该限制。0 表示平台不额外限制该项。按官方控制台的账户和模型配额设值，只上架已获授权且能返回完整用量的模型。单个官方接口不一定支持示例目录里的全部模型。实际调用仍受供应商限制。上游明确拒绝后的备用渠道重试会重新计入分钟配额。
+
+**可选双网关**　完成主网关初始化后，将项目根目录 `.env` 里的 `COMPOSE_FILE` 设为 `compose.yaml:compose.infra.yaml:compose.scale.yaml`，再重建服务。保留一个管理主进程，第二个进程设置 `RELAY_ONLY=1`，仅开放模型请求和健康检查。Caddy 对 `/v1/*` 选择当前连接少的节点，控制台只走主进程。各节点必须使用同一数据库、Redis、价格文件、渠道和限流配置。改价从数据库读取，配置文件变化时需同时更新全部节点。数据库和 Redis 仍是单节点，不能保障故障时无中断。主进程每分钟把超过 10 分钟未结束的订单标为待核对，保留预占防止重复扣费。
+
+**复现容量测试**　在仓库根目录运行以下命令，使用独立 Docker 项目和模拟 HTTP 上游。全程不读取业务密钥。单次生成 5000 个账户，按 120、200、300、500、800、1000、1200 路依次测试普通和流式请求，再由 1000 个客户端各连续调用 12 次。双进程测试在客户端分流，未经过公网或 Caddy。建议使用独立测试机。
+
+```sh
+mkdir -p data
+NODES=1 sh tests/scale/run.sh >data/one.jsonl
+node tests/scale/check.mjs data/one.jsonl
+NODES=2 sh tests/scale/run.sh >data/two.jsonl
+node tests/scale/check.mjs data/two.jsonl
+```
+
 ### 容器启动
 
 ```sh
@@ -193,7 +259,7 @@ docker compose ps
 docker compose logs --tail=50 relay
 ```
 
-Caddy 负责自动申请 HTTPS 证书并覆盖 X-Real-IP。后端没有映射公网端口。确认 https://你的域名/healthz 返回 ok 后，用 admin 和初始密码登录，修改密码，从 .env 删除 ADMIN_PASSWORD 并执行 docker compose up -d --force-recreate relay。管理员已有密码后该变量不再用于登录。如修改 rates.json 或上游配置，需要重新创建 relay。仅启动一个 relay 进程，勿让多个实例共用数据库。
+Caddy 负责自动申请 HTTPS 证书并覆盖 X-Real-IP。后端没有映射公网端口。确认 https://你的域名/healthz 返回 ok 后，用 admin 和初始密码登录，修改密码，从 .env 删除 ADMIN_PASSWORD 并执行 docker compose up -d --force-recreate relay。管理员已有密码后该变量不再用于登录。如修改 rates.json 或上游配置，需要重新创建 relay。仅允许一个管理主进程，扩展转发节点见上方双网关说明。
 
 首次正式使用先创建小额测试客户，分别验证流式与普通调用、缓存分项、峰谷价格、请求超限、停用与退款，逐笔和渠道实际账单比对后再开放。/healthz 仅反映网关及数据库可用，不代表模型或余额可用。生产需自行配置监控、管理端访问控制、异地备份、隐私告知、日志留存和客户支持。推荐先在隔离预发布域名完成负载和安全验收。
 
@@ -203,9 +269,9 @@ Caddy 负责自动申请 HTTPS 证书并覆盖 X-Real-IP。后端没有映射公
 - 通过 usage 获取输入、命中、输出后扣实费并释放差额。流式请求强制包含用量。下游断开时尽量继续读完上游结算。仅支持文本、function 工具和标准单行 SSE data 事件。供应商需返回缓存统计及完整 usage。超时、服务端异常或流已开始都不会自动重发。
 - 上游明确拒绝时不扣费。超时、上游服务端错误、用量缺失、未完成的流或进程意外退出会保留预占。使用「调用日志 → 待核对 → 详情」结合请求时间和上游编号确认用量。无费用填 0，填写核对凭证，提交后不可重复结算。超过预占的异常费用需人工核实差额，不自动超扣。
 
-### 账本检查与备份
+### SQLite 账本检查与备份
 
-容器数据在 `ledger` 卷，不要删除卷。运行以下命令核查客户余额、密钥已用金额与流水汇总，并创建一致性备份。检查返回非零表示有差异、完整性错误或待核对订单。
+下列命令仅用于 SQLite。PostgreSQL 请参阅[核账与备份](#postgresql-核账与备份)。SQLite 容器数据在 `ledger` 卷，不要删除卷。运行以下命令核查客户余额、密钥已用金额与流水汇总，并创建一致性备份。检查返回非零表示有差异、完整性错误或待核对订单。
 
 ```sh
 docker compose exec -T relay node finance.mjs
@@ -230,6 +296,8 @@ docker compose exec -T relay node finance.mjs backup
 ```sh
 node --test --test-timeout=12000 test.mjs
 ```
+
+使用专用测试实例设置 `TEST_PG` 和 `TEST_REDIS` 连接地址后，运行相同命令可验证真实数据库、迁移和共享限流。测试创建并清理独立 PostgreSQL schema，Redis 测试键一分钟后自动过期。不要使用生产环境。
 
 若本机另装了 Playwright 和 Google Chrome，可执行 `node tests/browser.cjs`，在隔离进程中完成两个不同账户的端到端测试。脚本使用临时目录保存截图。
 

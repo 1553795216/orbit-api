@@ -4,7 +4,23 @@
 //   node rates.mjs --write    重新生成 rates.example.json
 import {writeFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
-import {offers,orderedOffers,ratesFor} from './public/catalog.js'
+import {offers,orderedOffers} from './public/catalog.js'
+
+export const priceRatio=0.5
+export const costRatio=0.4
+// 费率保留三位小数（0.001 元 / 百万 Tokens）。
+const round = value => Math.round(value * 1000) / 1000
+const scale = (rates, ratio) => rates.map(value => round(value * ratio))
+
+/** 由官方目录价生成网关费率：price 为五折对外售价，cost 为四折基础成本；平价模型的高低谷相同。 */
+export function ratesFor(offer) {
+  const off = offer.official.off
+  const peak = offer.official.peak || off
+  return {
+    off: { price: scale(off, priceRatio), cost: scale(off, costRatio) },
+    peak: { price: scale(peak, priceRatio), cost: scale(peak, costRatio) },
+  }
+}
 
 export function buildRates(holidays=[]){
   return {holidays,models:Object.fromEntries(orderedOffers.map(offer=>[offer.id,ratesFor(offer)]))}

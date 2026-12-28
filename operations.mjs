@@ -24,7 +24,7 @@ export function operations(store,config){
     const since=midnight(Date.now())-(days-1)*day
     const rows=all(`SELECT ${fields[group]} AS item,count(*) n,sum(c.bill) bill,
       sum(c.cost) estimate,sum(coalesce(c.actual,c.cost)) cost,count(c.actual) matched,
-      sum(c.bill<coalesce(c.actual,c.cost)) losses
+      count(*) FILTER(WHERE c.bill<coalesce(c.actual,c.cost)) losses
       FROM calls c JOIN accounts a ON a.id=c.uid
       WHERE c.ts>=? AND c.state IN ('ok','resolved') GROUP BY item ORDER BY bill DESC`,since)
     const payments=one(`SELECT coalesce(sum(amount) FILTER(WHERE amount>0),0) receipts,
@@ -76,7 +76,7 @@ export function operations(store,config){
       validateRates({models:{[b.model]:rates},holidays:[]})
       tx(()=>{
         if(b.reset===true)run('DELETE FROM pricing WHERE model=?',b.model)
-        else run('INSERT OR REPLACE INTO pricing VALUES(?,?)',b.model,JSON.stringify(rates))
+        else run('INSERT INTO pricing VALUES(?,?) ON CONFLICT(model) DO UPDATE SET rates=excluded.rates',b.model,JSON.stringify(rates))
         log(b.reset===true?'reset price':'pricing',b.model+' · 空闲 '+rates.off.price.join('/')+' · '+rates.off.cost.join('/')+' · 高峰 '+rates.peak.price.join('/')+' · '+rates.peak.cost.join('/'))
       })
       models[b.model]=rates

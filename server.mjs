@@ -1,5 +1,7 @@
+import {createLimiter} from './limiter.mjs'
+import {openPostgres} from './postgres.mjs'
 import http from 'node:http'
-import {createReadStream,readFileSync,mkdirSync} from 'node:fs'
+import {existsSync,createReadStream,readFileSync,mkdirSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {check,openStore,password,validateRates} from './store.mjs'
 import {consoleApi} from './console.mjs'
@@ -42,16 +44,30 @@ export async function createApp(config){
   config={...config,models:structuredClone(config.models)}
   validateRates(config)
   check([config.rpm,config.concurrency].every(x=>Number.isInteger(x)&&x>0),'请配置正确的限流参数')
-  const store=openStore(config.path)
-  if(config.demo)seed(store,config)
-  else if(!store.one('SELECT id FROM accounts WHERE admin')){
-    check(config.adminPass,'首次启动需设置 ADMIN_PASSWORD')
-    store.run('INSERT INTO accounts(name,pass,admin) VALUES(?,?,1)','admin',await password(config.adminPass))
-  }
-  config.ops=operations(store,config)
-  if(config.demo)await config.ops.channels.refresh()
+  if(config.demo&&(config.databaseUrl||config.redisUrl))throw new Error('演示模式仅允许本地存储')
+  config.baseModels=structuredClone(config.models)
+  const poolSize=config.poolSize??16
+  check(Number.isInteger(poolSize)&&poolSize>0&&poolSize<=64,'数据库连接数应在 1 至 64 之间')
+  check(!config.replica||(config.databaseUrl&&config.redisUrl&&!config.demo),'转发副本需要 PostgreSQL 和 Redis')
+  const max=config.maxConcurrency??(config.databaseUrl&&config.redisUrl?1000:120)
+  const official=config.upstreamConcurrency??0
+  check(Number.isInteger(official)&&official>=0&&Number.isInteger(max)&&max>0&&max<=10000,'并发配置不正确')
+  const store=config.databaseUrl?openPostgres(config.databaseUrl,{poolSize,replica:config.replica}):openStore(config.path)
+  let limiter
+  try{
+    if(config.databaseUrl&&config.path&&existsSync(config.path)&&!store.one('SELECT id FROM accounts LIMIT 1'))
+      throw new Error('检测到 SQLite 账本，请先运行 migrate.mjs 导入 PostgreSQL')
+    if(config.demo)seed(store,config)
+    else if(!store.one('SELECT id FROM accounts WHERE admin=1')){
+      check(config.adminPass,'首次启动需设置 ADMIN_PASSWORD')
+      store.run('INSERT INTO accounts(name,pass,admin) VALUES(?,?,1)','admin',await password(config.adminPass))
+    }
+    config.ops=operations(store,config)
+    if(config.demo)await config.ops.channels.refresh()
+    config.limiter=limiter=await createLimiter(config.redisUrl,{scope:config.scope,max:official?Math.min(max,official):max,
+      queueMs:config.queueMs,upstreamRpm:config.upstreamRpm,upstreamTpm:config.upstreamTpm})
+  }catch(e){store.db.close();throw e}
   const api=consoleApi(store,config)
-  const counts=new Map()
   let active=0,hashing=0
   const server=http.createServer({requestTimeout:30000,headersTimeout:15000},async(req,res)=>{
     const send=v=>{res.setHeader('Content-Type','application/json; charset=utf-8');res.end(JSON.stringify(v))}
@@ -67,7 +83,12 @@ export async function createApp(config){
       const expected=config.origin||'http://'+req.headers.host
       if(config.demo)check(['127.0.0.1','localhost'].includes(req.headers.host?.split(':')[0]),'仅供本机演示',403)
       if(config.origin)check(req.headers.host===new URL(expected).host,'域名不匹配',403)
-      if(req.url==='/healthz')return send({ok:!!store.one('SELECT 1')})
+      if(req.url==='/healthz'){
+        const ok=await limiter.healthy()&&!!store.one('SELECT 1')
+        if(!ok)res.statusCode=503
+        return send({ok})
+      }
+      if(config.replica)check(req.url.startsWith('/v1/'),'接口不存在',404)
       const route=req.url.split('?')[0]
       if(req.method==='GET'&&(['/','/models','/pricing','/playground','/docs','/login','/register','/admin','/console'].includes(route)||files.has(req.url))){
         const name=files.get(req.url)||(['/admin','/console'].includes(route)?'index.html':'portal.html')
@@ -98,27 +119,31 @@ export async function createApp(config){
       if(isApi)check(req.headers['x-lc-console']==='1'&&(!req.headers.origin||req.headers.origin===expected),'来源校验失败',403)
       const ip=config.proxy?req.headers['x-real-ip']||req.socket.remoteAddress:req.socket.remoteAddress
       const bucket=(auth?'auth:':isApi?'console:':'gateway:')+ip
-      const now=Date.now()
-      if(counts.size>5000)for(const [k,v] of counts)if(v.until<now)counts.delete(k)
-      let count=counts.get(bucket)
-      if(!count||count.until<now) counts.set(bucket,count={until:now+60000,n:0})
-      check(++count.n<=(auth?12:isApi?300:1200)&&active<120&&(!auth||hashing<4),'请求过于频繁',429)
+      const count=await limiter.hit(bucket)
+      const chat=path==='/v1/chat/completions'
+      check(count<=(auth?12:isApi?300:1200)&&active<max*2+120&&(!auth||hashing<4),'请求过于频繁',429)
+      let release
       active++
       if(auth)hashing++
       try{
         const body=req.method==='POST'?await json(req,isApi?8192:524288):null
+        if(chat){
+          release=await limiter.enter(()=>res.destroyed)
+          check(!res.destroyed,'请求已取消',499)
+        }
         const result=isApi?await api(req,res,path.slice(5),body):await relay(req,res,body,store,config)
         if(!res.writableEnded&&!res.destroyed)send(result)
-      }finally{active--;if(auth)hashing--}
+      }finally{active--;if(auth)hashing--;if(release)await release()}
     }catch(err){
       if(res.headersSent||res.destroyed)return res.end()
-      const duplicate=err.errcode===2067||err.errcode===1555
+      const duplicate=err.code==='23505'||err.errcode===2067||err.errcode===1555
       const status=duplicate?409:err.status||500
       if(status===500)console.error('Internal failure',err.code,err.stack?.split('\n')[1])
       res.statusCode=status
       send({error:{message:duplicate?'名称或交易单号已存在，请勿重复提交':err.status?err.message:'服务异常',request_id:res.getHeader('X-Request-Id')}})
     }
   })
+  server.once('close',()=>limiter.close())
   return {store,server,channels:config.ops.channels}
 }
 
@@ -138,14 +163,30 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
     ...JSON.parse(readFileSync(demo?'rates.example.json':'rates.json','utf8')),
     demo,origin,secure:!demo,proxy:!demo&&env.TRUST_PROXY==='1',adminPass:env.ADMIN_PASSWORD,
     rpm:Number(env.RPM||60),concurrency:Number(env.CONCURRENCY||6),support:env.SUPPORT_URL,
+    replica:!demo&&env.RELAY_ONLY==='1',scope:env.LIMIT_SCOPE,
+    maxConcurrency:env.MAX_CONCURRENCY?Number(env.MAX_CONCURRENCY):undefined,
+    poolSize:Number(env.PG_POOL_SIZE||16),queueMs:Number(env.QUEUE_MS||0),
+    upstreamConcurrency:Number(env.UPSTREAM_CONCURRENCY||0),
+    upstreamRpm:demo?0:Number(env.UPSTREAM_RPM||0),upstreamTpm:demo?0:Number(env.UPSTREAM_TPM||0),
+    databaseUrl:demo?undefined:env.DATABASE_URL,redisUrl:demo?undefined:env.REDIS_URL,
     path:demo?':memory:':'data/relay.sqlite',
     upstream:demo?simulated:null,providers:demo?undefined:providers(env)
   }
   const {server,store,channels}=await createApp(config)
-  if(!demo){
+  if(!demo&&!config.replica){
     const refresh=()=>channels.refresh().catch(()=>console.error('渠道余额同步失败'))
     server.once('listening',refresh)
     const timer=setInterval(refresh,interval)
+    // A crashed replica cannot finish its own holds. Never retry or auto-bill these.
+    if(config.databaseUrl){
+      const recover=()=>{
+        try{store.run("UPDATE calls SET state='review' WHERE state='pending' AND ts<?",Date.now()-600000)}
+        catch{console.error('未完成账单巡检失败')}
+      }
+      const sweep=setInterval(recover,60000)
+      sweep.unref()
+      server.once('close',()=>clearInterval(sweep))
+    }
     timer.unref()
     server.on('close',()=>clearInterval(timer))
   }

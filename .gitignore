@@ -6,3 +6,5 @@ rates.json
 *.log
 
 node_modules/
+
+*.dump

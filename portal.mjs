@@ -19,7 +19,7 @@ export function supportLink(value){
 export function statusSnapshot({all},models,now){
   const since=now-day
   const rows=all(`SELECT model,CAST((ts-?)/3600000 AS INTEGER) slot,count(*) total,
-    sum(state='ok') good,sum(ms) FILTER(WHERE state='ok') elapsed
+    count(*) FILTER(WHERE state='ok') good,sum(ms) FILTER(WHERE state='ok') elapsed
     FROM calls WHERE ts>=? AND ts<? AND state<>'pending' GROUP BY model,slot`,since,since,now)
   return Object.fromEntries(Object.keys(models).map(id=>{
     let total=0,ok=0,elapsed=0
