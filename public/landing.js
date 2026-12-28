@@ -28,12 +28,12 @@ export function calculator(site,picker,controls,home){
         <div class="row"><span>${site.personal?'我的账户价':'Orbit 标准价'}</span><small id="quotePeriod"></small></div>
         <strong id="estimate" aria-live="polite"></strong>
         <div class="bill-bar"><i id="ours"></i></div>
-        <div class="row"><span>DeepSeek 官方参考价</span><b id="reference"></b></div>
+        <div class="row"><span>腾讯云官方目录价</span><b id="reference"></b></div>
         <div class="bill-bar"><i id="theirs"></i></div>
         <p id="difference"></p>
       </div>
     </div>
-    <div class="row source"><p>参考 <a href="${site.reference.url}" target="_blank" rel="noopener noreferrer">DeepSeek 公开价目表 ↗</a> · ${site.reference.date} 核对。${site.demo?'当前为演示报价。':''}${site.personal?'本站单价已计入你的折扣。':'登录客户账户可查看折后试算。'}</p>
+    <div class="row source"><p>参考 <a href="${site.reference.url}" target="_blank" rel="noopener noreferrer">腾讯云 TokenHub 官方价目表 ↗</a> · ${site.reference.date} 核对。${site.demo?'当前为演示报价。':''}${site.personal?'本站单价已计入你的折扣。':'登录客户账户可查看折后试算。'}</p>
     ${home?'<a class="accent" id="pricingDetail" href="/pricing">查看单价明细 →</a>':''}</div>
   </section>`
 }

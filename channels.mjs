@@ -31,8 +31,8 @@ export function createChannels(store,config){
   const {run,one,all,tx}=store
   const demoBalance=total=>async()=>({is_available:true,balance_infos:[{currency:'CNY',total_balance:total}]})
   const list=config.providers??(config.demo?[
-    {id:'primary',name:'DeepSeek · 主渠道',send:config.upstream,balance:demoBalance('2850.20')},
-    {id:'backup',name:'DeepSeek · 备用',send:config.upstream,balance:demoBalance('86.30')}
+    {id:'primary',name:'腾讯云 TokenHub · 主渠道',send:config.upstream,balance:demoBalance('2850.20')},
+    {id:'backup',name:'腾讯云 TokenHub · 备用',send:config.upstream,balance:demoBalance('86.30')}
   ]:[{id:'primary',name:'主渠道',send:config.upstream}])
   const registry=new Map(),updating=new Map()
   tx(()=>list.forEach((p,i)=>{

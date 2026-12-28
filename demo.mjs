@@ -15,14 +15,15 @@ export function seed(store,config){
     run('UPDATE accounts SET self=1 WHERE id=2')
     projects.forEach((s,i)=>run('INSERT INTO keys(uid,name,digest,mask,cap,created) VALUES(?,?,?,?,?,?)',
       2+i%4,s,hash(secret()),'sk-orb-••••'+secret().slice(-5),500*unit,now-31*day))
+    const picks=['deepseek-v4.1-flash','deepseek-v4-pro-0813','hy4','glm-5.4','kimi-k3.1-pro','minimax-m4','mimo-v2.6-pro','step-5','qwen3.5-plus'].filter(id=>config.models[id])
+    if(!picks.length)picks.push(Object.keys(config.models)[0])
     for(let d=29;d>=0;d--){
       const midnight=now-(now+8*3600000)%day-d*day
       const count=Math.round(160+next()*300)
-      const p=[.56,.67,.64,.62,.52,.72,.66][d%7]
       for(let i=0;i<count;i++){
         const ts=Math.floor(midnight+(Math.min(now,midnight+day)-midnight)*(i+1)/count)
         const kid=1+Math.floor(next()*6),uid=2+(kid-1)%4
-        const model=next()<p?'deepseek-flash':'deepseek-v4-pro'
+        const model=picks[Math.floor(next()*picks.length)]
         const rates=config.models[model][peak(ts,[])?'peak':'off']
         const u={input:Math.floor(600+next()*8200),hit:Math.floor(next()*520),output:Math.floor(70+next()*1350)}
         const bill=fee(rates.price,u)

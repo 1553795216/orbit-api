@@ -1,13 +1,12 @@
 import {day,check,discounted,peak} from './store.mjs'
+import {offers,officialSource} from './public/catalog.js'
 
-// A dated public comparison only. Never used to reserve funds or charge a customer.
+// 腾讯云 TokenHub 官方目录价（2026-12-24），仅用于公开对比试算，不用于预占或扣费。
+// 平价模型的高低谷参考价相同，便于试算页按所选时段直接对照。
 const reference={
-  url:'https://api-docs.deepseek.com/zh-cn/quick_start/pricing/',
-  date:'2026-12-27',
-  models:{
-    'deepseek-flash':{off:[.02,1,4],peak:[.04,2,8]},
-    'deepseek-v4-pro':{off:[.15,4.5,13.5],peak:[.30,9,27]}
-  }
+  url:officialSource.url,
+  date:officialSource.date,
+  models:Object.fromEntries(offers.map(o=>[o.id,{off:o.official.off,peak:o.official.peak||o.official.off}]))
 }
 
 export function supportLink(value){

@@ -9,7 +9,7 @@ import {peak,fee,openStore,unit} from './store.mjs'
 import {simulated} from './relay.mjs'
 const rates=JSON.parse(readFileSync(new URL('rates.example.json',import.meta.url)))
 const pass='test-password-unique'
-const model='deepseek-flash'
+const model='deepseek-v4.1-flash'
 test('Beijing rate windows and integer billing',()=>{
   const monday=Date.parse('2026-12-21T09:00:00+08:00')
   assert.equal(peak(monday,[]),true)
@@ -82,18 +82,21 @@ test('API, ledger and scope',async t=>{
     await post('policy',{uid:a.id,discount:0,self:true},admin,400)
     await post('policy',{uid:a.id,discount:80,self:true},admin)
     const r=await post('state',{},client)
-    assert.equal(r.models[model].off.price[1],0.8)
+    assert.equal(r.models[model].off.price[1],0.4)
     await post('key',{name:'extra',cap:100},client)
     await chat()
     const c=(await post('history',{},admin)).rows[0]
-    assert.equal(JSON.parse(c.rates).price[1],peak(c.ts,[])?1.6:0.8)
+    assert.equal(JSON.parse(c.rates).price[1],peak(c.ts,[])?0.8:0.4)
     await post('policy',{uid:a.id,discount:100,self:true},admin)
   })
   await t.test('authenticated models, restrictions, streaming + cache billing',async()=>{
     const r=await fetch(base+'/v1/models',{headers:{Authorization:'Bearer '+token}})
-    assert.equal((await r.json()).data.length,1)
+    const list=await r.json()
+    assert.equal(list.data.length,1)
+    assert.equal(list.data[0].owned_by,'deepseek')
+    assert.equal(list.data[0].id,model)
     await chat({},401,'bad')
-    await chat({model:'deepseek-v4-pro'},403)
+    await chat({model:'deepseek-v4-pro-0813'},403)
     await chat({max_tokens:65536},402)
     await chat({tools:[{type:'web_search'}]},400)
     await chat()
@@ -106,7 +109,7 @@ test('API, ledger and scope',async t=>{
   })
   await t.test('pending request holds prevent overspending',async()=>{
     mode='wait'
-    const tokens=peak(Date.now(),[])?8000:16000
+    const tokens=peak(Date.now(),[])?16000:32000
     const first=chat({max_tokens:tokens})
     while(!release)await new Promise(r=>setTimeout(r,10))
     try{await chat({max_tokens:tokens},402)}
@@ -250,7 +253,7 @@ test('public portal, registration review and isolated customer console',async t=
   const client=(await post('login',claim)).cookie
   assert.equal((await post('catalog',{},client)).role,'console')
   await post('policy',{uid:2,self:true,discount:80},root)
-  assert.equal((await post('catalog',{},client)).personal[model].peak[1],1.6)
+  assert.equal((await post('catalog',{},client)).personal[model].peak[1],0.8)
   assert.equal((await post('catalog')).personal,undefined)
   await post('policy',{uid:2,self:true,discount:100},root)
   const state=await post('state',{},client)
@@ -370,7 +373,7 @@ test('channel handoff, caps, reports, admin-only controls and durable pricing',a
     const row=calls.rows[0],snapshot=JSON.parse(row.rates)
     assert.equal(row.channel,'backup')
     assert.equal(row.cost,fee(snapshot.cost,row))
-    assert.equal(snapshot.cost[1],snapshot.price[1]*.48)
+    assert.equal(snapshot.cost[1],Math.round(snapshot.price[1]*.8*80*10)/1000)
     assert.equal((await post('state')).accounts[0].balance,20*unit-row.bill)
     assert.deepEqual((await post('attempts',{id})).rows.map(a=>a.status),[429,200])
     assert.equal((await post('state')).ops.list[0].paused,true)
@@ -394,7 +397,7 @@ test('channel handoff, caps, reports, admin-only controls and durable pricing',a
     mode='ok'
   })
   await t.test('account daily budget and channel budget count simultaneous pending holds, no orphaned holds',async()=>{
-    await post('channel',{...a,resume:true,budget:.1})
+    await post('channel',{...a,resume:true,budget:.09})
     await post('channel',{...b,enabled:false})
     const max_tokens=peak(Date.now(),[])?16000:32000
     mode='wait'
@@ -403,10 +406,10 @@ test('channel handoff, caps, reports, admin-only controls and durable pricing',a
     try{
       await invoke(503,{max_tokens})
       assert.equal(store.one("SELECT count(*) n FROM calls WHERE state='pending'").n,1)
-      await post('policy',{uid,discount:100,self:false,dailyCap:.2,low:30})
+      await post('policy',{uid,discount:100,self:false,dailyCap:.1,low:30})
       await invoke(402,{max_tokens})
       const s=(await post('state',{},200,client)).accounts[0]
-      assert(s.todayUsed>.12*unit&&s.dailyCap===.2*unit&&s.low===30*unit)
+      assert(s.todayUsed>.06*unit&&s.dailyCap===.1*unit&&s.low===30*unit)
       const next=structuredClone(rates.models[model])
       for(const key of ['peak','off'])next[key]={price:[.1,3,6],cost:[.05,1,3]}
       await post('pricing',{model,rates:next})
@@ -604,4 +607,129 @@ test('public quote uses ledger precision for peak, off-peak, cache hits and inva
   assert.equal(quote([.1,1,4],[3,2,-1]),null)
   assert.equal(quote([.1,1,4],[3.8,0,0]),null)
   assert.equal(quote(null,[1,1,1]),null)
+})
+
+
+test('appearance themes, company branding and official site link are served',async t=>{
+  const {server,store}=await createApp({...rates,path:':memory:',adminPass:pass,rpm:60,concurrency:4,upstream:simulated})
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(()=>{server.close();store.db.close()})
+  const base='http://127.0.0.1:'+server.address().port
+  const text=async p=>{const r=await fetch(base+p);assert.equal(r.status,200,p);return r.text()}
+  const theme=await fetch(base+'/theme.js')
+  assert.match(theme.headers.get('content-type'),/javascript/)
+  const script=await theme.text()
+  assert.match(script,/orbit\.appearance/)
+  assert.match(script,/prefers-color-scheme: dark/)
+  assert.match(script,/dataset\.theme/)
+  const logo=await fetch(base+'/liangce.png')
+  assert.equal(logo.status,200)
+  assert.match(logo.headers.get('content-type'),/image\/png/)
+  assert((await logo.arrayBuffer()).byteLength>10000)
+  for(const p of ['/','/models','/login','/console','/admin']){
+    const html=await text(p)
+    assert(html.includes('<script src="/theme.js"></script>'),p)
+    assert(html.includes('href="/liangce.png"'),p)
+  }
+  for(const p of ['/portal.css','/landing.css','/style.css']){
+    const css=await text(p)
+    assert(css.includes(':root[data-theme=light]'),p)
+  }
+  for(const p of ['/portal.css','/style.css'])assert((await text(p)).includes('.brand-mark'),p)
+  const portal=await text('/portal.js')
+  assert(portal.includes('https://www.liangce.ai/'))
+  assert(portal.includes('深圳市依然电商科技有限公司'))
+  assert(portal.includes('cta-spring-jump'))
+  assert(portal.includes('data-appearance-select'))
+  const landingCss=await text('/landing.css')
+  assert(landingCss.includes('@keyframes cta-spring-jump'))
+  assert.match(landingCss,/rotate\(360deg\)/)
+  const app=await text('/app.js')
+  assert(app.includes('data-a="appearance"'))
+  assert(app.includes('https://www.liangce.ai/'))
+})
+
+test('model square ships vendor cards, search filters and the SDK guide',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const read=name=>readFileSync(new URL('public/'+name,import.meta.url),'utf8')
+  const portal=read('portal.js'),css=read('portal.css'),icons=Object.keys((await import('./public/icons.js')).default)
+  for(const s of ['offer-head','vendor-logo','offer-badge','offer-id','offer-rates','offer-actions','catalog-toolbar','catalog-search','catalog-notice','catalog-guide','data-clear=\"models\"','tileCount'])assert(portal.includes(s),s)
+  for(const s of ['.offer-head','.vendor-logo','.offer-badge','.offer-rates','.offer-actions','.catalog-toolbar','.catalog-search','.catalog-guide','.catalog-notice'])assert(css.includes(s),s)
+  assert(portal.includes('官方')&&portal.includes('估算费用')&&portal.includes('在线调试')&&portal.includes('接入示例'))
+  assert(portal.includes('清除筛选')&&portal.includes('已在使用 OpenAI SDK'))
+  // 简洁 / 详细两种排布，折前折后价并存
+  for(const s of ['view-switch','tiles-compact','data-view="compact"','data-view="detailed"','modelView','调用示例','orbit.modelView','<del aria-label="官方目录价'])assert(portal.includes(s),s)
+  assert(portal.includes('minimumFractionDigits:2,maximumFractionDigits:9'))
+  for(const s of ['.tiles-compact','.offer.compact','.view-switch','.offer-links a{color:var(--blue)}'])assert(css.includes(s),s)
+  assert(icons.includes('Calculator')&&icons.includes('SquareTerminal')&&icons.includes('Box')&&icons.includes('LayoutGrid')&&icons.includes('List'))
+})
+
+test('Tencent TokenHub catalog: every model listed at 50% of official price with 40% cost',async()=>{
+  const {offers,orderedOffers,hotIds,vendors,officialSource,ratesFor,priceRatio,costRatio}=await import('./public/catalog.js')
+  const {validateRates}=await import('./store.mjs')
+  assert.equal(offers.length,45)
+  assert.equal(new Set(offers.map(o=>o.id)).size,45)
+  assert.equal(priceRatio,.5)
+  assert.equal(costRatio,.4)
+  assert.equal(officialSource.url,'https://cloud.tencent.com/document/product/1823/130055')
+  assert.equal(officialSource.date,'2026-12-24')
+  assert.equal(hotIds.length,10)
+  for(const offer of offers){
+    assert(offer.name&&offer.desc&&vendors[offer.vendor]&&vendors[offer.vendor].logo,offer.id)
+    if(offer.alias)assert(offers.some(o=>o.id===offer.alias),offer.id)
+    const r=ratesFor(offer)
+    for(const when of ['off','peak']){
+      const official=offer.official[when]||offer.official.off
+      for(const field of ['price','cost']){
+        const ratio=field==='price'?priceRatio:costRatio
+        r[when][field].forEach((value,i)=>assert.equal(value,Math.round(official[i]*ratio*1000)/1000,offer.id+' '+when+' '+field))
+      }
+    }
+  }
+  const example=JSON.parse(readFileSync(new URL('rates.example.json',import.meta.url)))
+  validateRates(example)
+  assert.deepEqual(Object.keys(example.models),orderedOffers.map(o=>o.id))
+  for(const offer of offers){
+    const r=example.models[offer.id]
+    assert.deepEqual(r,ratesFor(offer),offer.id)
+    const official=offer.official
+    assert.equal(r.off.price[1],Math.round(official.off[1]*.5*1000)/1000,offer.id)
+    assert.equal(r.peak.price[2],Math.round((official.peak||official.off)[2]*.5*1000)/1000,offer.id)
+    assert.equal(r.off.cost[1],Math.round(official.off[1]*.4*1000)/1000,offer.id)
+    assert(r.off.cost[1]<=r.off.price[1]&&r.peak.cost[1]<=r.peak.price[1],offer.id)
+  }
+  assert.throws(()=>validateRates({holidays:[],models:{'Bad Model':example.models.hy4}}),/模型名称无效/)
+})
+
+test('public catalog exposes all 45 models, official reference and vendor logos',async t=>{
+  const {server,store}=await createApp({...rates,path:':memory:',adminPass:pass,rpm:60,concurrency:4,upstream:simulated})
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(()=>{server.close();store.db.close()})
+  const base='http://127.0.0.1:'+server.address().port
+  const {offers,vendors,officialSource}=await import('./public/catalog.js')
+  const post=async(path,body={})=>{
+    const r=await fetch(base+'/api/'+path,{method:'POST',headers:{'X-LC-Console':'1'},body:JSON.stringify(body)})
+    assert.equal(r.status,200,path)
+    return r.json()
+  }
+  const catalog=await post('catalog')
+  assert.deepEqual(Object.keys(catalog.models).sort(),offers.map(o=>o.id).sort())
+  assert.equal(catalog.reference.url,officialSource.url)
+  assert.equal(Object.keys(catalog.reference.models).length,45)
+  for(const offer of offers){
+    const official=offer.official
+    assert.deepEqual(catalog.reference.models[offer.id].off,official.off,offer.id)
+    assert.deepEqual(catalog.reference.models[offer.id].peak,official.peak||official.off,offer.id)
+    assert(catalog.models[offer.id].off.cost===undefined)
+  }
+  for(const v of Object.values(vendors)){
+    const res=await fetch(base+v.logo)
+    assert.equal(res.status,200,v.logo)
+    assert.match(res.headers.get('content-type'),/image\/svg\+xml/,v.logo)
+  }
+  const script=await fetch(base+'/catalog.js')
+  assert.equal(script.status,200)
+  assert.match(script.headers.get('content-type'),/javascript/)
 })

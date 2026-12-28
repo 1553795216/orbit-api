@@ -21,7 +21,25 @@ const select=(name,opts,value='')=>`<select aria-label="${({uid:'客户',kid:'�
 const names=()=>Object.keys(S.models)
 const opts=()=>S.accounts.map(a=>[a.id,a.name])
 const models=()=>[['','全部模型'],...names().map(m=>[m,m])]
-const brand='<a href="/" class="brand"><img src="/mark.svg" alt="">Orbit API</a>'
+const OFFICIAL='https://www.liangce.ai/'
+const brand='<a href="/" class="brand" aria-label="良策 AI · Orbit API"><i class="brand-mark" aria-hidden="true"></i><strong class="brand-name">良策 AI</strong><span class="brand-sub">Orbit API</span></a>'
+const themeSwitch=()=>{
+  const theme=OrbitTheme.theme()
+  return `<div class="theme-switch" role="group" aria-label="切换外观">
+    <button type="button" data-a="appearance" data-v="light" aria-pressed="${theme==='light'}" aria-label="日间模式" title="日间模式">${I('Sun',16)}</button>
+    <button type="button" data-a="appearance" data-v="dark" aria-pressed="${theme==='dark'}" aria-label="夜间模式" title="夜间模式">${I('Moon',16)}</button></div>`
+}
+const appearanceSelect=()=>{
+  const pref=OrbitTheme.preference()
+  return `<label class="appearance-select">${I('Monitor',15)}<select aria-label="外观偏好" data-appearance-select>${[['system','跟随系统'],['light','日间模式'],['dark','夜间模式']].map(([value,text])=>`<option value="${value}" ${pref===value?'selected':''}>${text}</option>`).join('')}</select>${I('ChevronDown',14)}</label>`
+}
+function syncAppearance(){
+  const theme=OrbitTheme.theme(),pref=OrbitTheme.preference()
+  document.querySelectorAll('.theme-switch [data-a="appearance"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===theme)))
+  const select=document.querySelector('[data-appearance-select]')
+  if(select&&select.value!==pref)select.value=pref
+}
+OrbitTheme.onChange(syncAppearance)
 const choices={home:'控制台',ops:'运营中心',keys:'API 密钥',customers:'客户管理',history:'调用日志',wallet:'资金明细',prices:'模型价格',docs:'接入文档'}
 const states={ok:['成功','green'],pending:['调用中','blue'],failed:['失败','red'],review:['待核对','gold'],resolved:['已核对','blue']}
 const page=()=>Object.hasOwn(choices,location.hash.slice(1))?location.hash.slice(1):'home'
@@ -63,7 +81,7 @@ function login(){
     location.replace('/login')
     return
   }
-  root.innerHTML=`<div class="auth"><header><div class="wrap">${brand}</div></header><div class="card"><h1>设置登录密码</h1>
+  root.innerHTML=`<div class="auth"><header><div class="wrap">${brand}<div class="account">${themeSwitch()}</div></div></header><div class="card"><h1>设置登录密码</h1>
   <p>设置完成后即可进入开发者控制台。</p>
   <form id="activate">${passField('设置密码')}
   <p class="err"></p><button class="primary wide">激活账户 ${I('ArrowRight')}</button></form></div></div>`
@@ -72,7 +90,7 @@ const passField=(s,n='pass')=>`<label>${s}<input type="password" name="${n}" min
 function header(p){
   return `<header><div class="wrap">${brand}<span class="area">${admin()?'运营后台':'开发者'}</span>
   <nav>${Object.entries(choices).filter(([k])=>k!=='docs'&&(!['customers','ops'].includes(k)||admin())).map(([k,t])=>`<a class="${p===k?'active':''}" href="#${k}">${t}</a>`).join('')}<a href="/playground">在线调试</a></nav>
-  <div class="account">${S.demo?badge('本地演示','gold'):''}<button type="button" data-a="account" aria-label="账户菜单"><b>${admin()?'OP':esc(S.me.name.slice(0,1))}</b>${I('ChevronDown',15)}</button></div></div></header>`
+  <div class="account">${themeSwitch()}${S.demo?badge('本地演示','gold'):''}<button type="button" data-a="account" aria-label="账户菜单"><b>${admin()?'OP':esc(S.me.name.slice(0,1))}</b>${I('ChevronDown',15)}</button></div></div></header>`
 }
 const canIssue=()=>admin()||S.accounts[0]?.self
 const addKey=uid=>!canIssue()?'<a href="#keys" class="btn primary">'+I('KeyRound')+'查看密钥</a>':btn('addKey',I('Plus',18)+'创建密钥','primary',uid)
@@ -127,7 +145,8 @@ const metricLabel={n:'调用次数',tokens:'Token 用量',bill:'消费金额'}
 function charts(){
   const days=daily(range)
   const all=days.flatMap(d=>d.rows),total=sum(all,metric)
-  const arr=names().map(m=>days.map(d=>(d.rows.find(v=>v.model===m)?.[metric]||0)/(metric==='bill'?unit:1)))
+  const used=names().filter(m=>all.some(r=>r.model===m))
+  const arr=used.map(m=>days.map(d=>(d.rows.find(v=>v.model===m)?.[metric]||0)/(metric==='bill'?unit:1)))
   const peak=Math.max(1,...arr.flat()),scale=10**Math.floor(Math.log10(peak/4))
   const step=Math.ceil(peak/4/scale)*scale
   const lines=arr.map((values,i)=>{
@@ -138,18 +157,18 @@ function charts(){
       ${range<=14?pts.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3.4" fill="white" stroke="${c}" stroke-width="2"/>`).join(''):''}`
   }).join('')
   let pct=0
-  const parts=names().map(m=>{const start=pct,v=sum(all.filter(r=>r.model===m),metric),ratio=total?v/total*100:0;pct+=ratio;return {start,ratio,v,m}})
+  const parts=used.map(m=>{const start=pct,v=sum(all.filter(r=>r.model===m),metric),ratio=total?v/total*100:0;pct+=ratio;return {start,ratio,v,m}})
   const fmt=v=>metric==='bill'?currency(v):num(v)
   return `<div class="card chart"><div class="flex"><h2>用量趋势</h2><div class="actions">${select('metric',Object.entries(metricLabel),metric)}${select('range',[7,14,30].map(n=>[n,'近 '+n+' 天']),range)}</div></div>
-    <div class="legends">${names().map(legend).join('')}</div>
+    <div class="legends">${used.map(legend).join('')}</div>
     <div class="plot">
     ${[0,1,2,3,4].map(n=>`<div class="axis" style="bottom:${n*184/7.6+1.58}%"><span>${metric==='bill'?'¥':''}${compact(n*step)}</span></div>`).join('')}
     <svg viewBox="0 0 700 190" preserveAspectRatio="none">${lines}</svg>
     ${days.map(({d,rows},i)=>`<div class="point" style="left:${i/(range-1)*100}%;width:${100/range}%">
       ${range===7||i===range-1||i%(range===14?3:7)===0&&i<range-2?`<small>${d.slice(5).replace('-','/')}</small>`:''}
-      <div class="tip ${i>range/2?'right':''}">${d}${names().map(m=>`<br>${m}　${fmt(sum(rows.filter(r=>r.model===m),metric))}`).join('')}</div></div>`).join('')}</div></div>
+      <div class="tip ${i>range/2?'right':''}">${d}${used.map(m=>`<br>${m}　${fmt(sum(rows.filter(r=>r.model===m),metric))}`).join('')}</div></div>`).join('')}</div></div>
     <div class="card pie"><div class="flex"><h2>模型分布</h2><small>近 ${range} 天</small></div>
-    <div class="donut"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="51" stroke="#232535" stroke-width="16" fill="none"/>
+    <div class="donut"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="51" stroke="var(--track)" stroke-width="16" fill="none"/>
     ${parts.map(({start,ratio},i)=>ratio?`<circle cx="60" cy="60" r="51" transform="rotate(-90 60 60)" fill="none" pathLength="100" stroke="${color[i%4]}" stroke-width="16" stroke-dasharray="${Math.max(0,ratio-(ratio===100?0:.55))} 100" stroke-dashoffset="-${start}"/>`:'').join('')}</svg>
     <div><strong>${metric==='bill'?currency(total):compact(total)}</strong><small>${metricLabel[metric]}</small></div></div>
     ${parts.map(({ratio,m,v},i)=>`<div class="part">${legend(m,i)}<b>${fmt(v)}</b><small>${ratio.toFixed(1)}%</small></div>`).join('')}</div>`
@@ -266,7 +285,8 @@ async function render(){
   }
   document.title=choices[p]+' · Orbit API'
   root.innerHTML=header(p)+(p==='home'?home():`<main class="wrap">${pages[p]()}</main>`)+
-  `<footer class="wrap"><span>© ${S.today.slice(0,4)} Orbit API</span><a href="/">返回首页 ${I('ArrowUpRight',14)}</a></footer>`
+  `<footer class="wrap"><span>© ${S.today.slice(0,4)} 深圳市依然电商科技有限公司</span><div class="foot-links"><a href="${OFFICIAL}" target="_blank" rel="noopener noreferrer">良策官网 ${I('ArrowUpRight',13)}</a>${appearanceSelect()}<a href="/">返回首页 ${I('ArrowUpRight',14)}</a></div></footer>`
+  syncAppearance()
   filterRows()
   const active=$('nav .active')
   if(active)active.parentNode.scrollLeft=Math.max(0,active.offsetLeft-innerWidth/2+active.offsetWidth/2)
@@ -309,6 +329,7 @@ async function action(a,v,el){
     return
   }
   if(a==='close')return modal.close()
+  if(a==='appearance'){OrbitTheme.choose(v);return}
   if(a==='account'){
     popup(esc(S.me.name),`<p>${admin()?'平台管理员':'客户账户'} · ${S.demo?'本地演示，重启后数据清空':'Orbit API'}</p>
     ${S.demo?btn('switch',admin()?'体验客户端':'体验管理端','wide outline'):btn('password','修改密码','wide outline')}${btn('logout','退出登录','wide primary')}`);return
@@ -432,6 +453,7 @@ document.addEventListener('input',e=>{
   if(modal.open)ops.preview(e.target.form,selected)
 })
 document.addEventListener('change',({target:t})=>{
+  if(t.matches('[data-appearance-select]')){OrbitTheme.choose(t.value);return}
   if(t.closest('.toolbar'))ops.change(t)
   if(t.closest('#charts')){if(t.name==='range')range=+t.value;else metric=t.value;$('#charts').innerHTML=charts()}
 })

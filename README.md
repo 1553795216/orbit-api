@@ -3,7 +3,7 @@
   <img src="public/mark.svg" width="76" height="76" alt="Orbit API 标志">
 </p>
 <h1 align="center">Orbit API</h1>
-<p align="center"><strong>DeepSeek 预付费 API 网关 · 开发者门户 · 运营后台</strong></p>
+<p align="center"><strong>腾讯云 TokenHub 全系模型 · 预付费 API 网关 · 开发者门户 · 运营后台</strong></p>
 <p align="center">
   <a href="#本地预览">快速开始</a> ·
   <a href="#请求流程">请求流程</a> ·
@@ -14,13 +14,13 @@
   <a href="#开发指南">参与开发</a>
 </p>
 
-Orbit API 面向按用量付费的签约客户。客户使用平台签发的密钥调用统一接口，网关用服务端保存的上游密钥转发请求，按客户约定的价格结算。运营人员可以按请求核对销售收入与采购成本。
+Orbit API 面向按用量付费的签约客户。客户使用平台签发的密钥调用统一接口，网关用服务端保存的上游密钥转发请求，按客户约定的价格结算。模型广场收录腾讯云 TokenHub 全系 45 个模型（腾讯混元、DeepSeek、智谱 AI、月之暗面、MiniMax、小米 MiMo、阶跃星辰、通义千问），对外售价为官方目录价 5 折。运营人员可以按请求核对销售收入与采购成本。
 
 | 🔑 客户接入 | 🔀 请求转发 | 📊 计费与对账 |
 | --- | --- | --- |
 | **独立密钥**<br>审核开户申请，按客户设置折扣，按密钥限制模型与累计消费。 | **多渠道调度**<br>按优先级和日预算选择上游，支持普通响应和流式输出。 | **预付费账本**<br>预占额度，按实际用量结算，按客户、模型或渠道核对毛利。 |
 
-**适用范围**　单机部署，使用 Node.js 24.24 和内置 SQLite。支持计量字段一致的 OpenAI Chat Completions 兼容上游。收款需线下核实，当前未集成在线收单、开票或多节点容灾。
+**适用范围**　单机部署，使用 Node.js 24.24 和内置 SQLite。支持计量字段一致的 OpenAI Chat Completions 兼容上游。界面支持日间与夜间外观，沿用良策 AI 公司标志并提供官网入口。收款需线下核实，当前未集成在线收单、开票或多节点容灾。
 
 ## 本地预览
 
@@ -80,6 +80,11 @@ sequenceDiagram
 | 管理员 | `/admin` · `/admin#customers` | 审核申请、管理渠道和价格、核对收款与采购成本。 |
 
 客户工作台与运营后台复用界面组件，服务端按当前会话隔离数据和操作权限。公共页面不展示采购成本和运营账目。快捷登录仅在 `--demo` 模式开启。
+
+### 模型广场与外观
+
+- 模型广场列出腾讯云 TokenHub 全系 45 个模型，按厂商（8 家）、名称、ID 或特点搜索，可开启「热门推荐」只看运营推荐模型，并切换空闲 / 高峰时段查看对应五折价。提供两种排布并记住选择（保存在当前浏览器）：简洁排布（默认，参考项目同款三列卡片，只保留厂商标志、模型 ID、输入 / 输出价格与估算费用、调用示例入口）与详细展示（增加模型说明、缓存命中价、近 24 小时服务状态及在线调试、接入示例入口）。两种排布都同时展示五折价与划线官方目录价。筛选无结果时可一键清除，页面底部保留 OpenAI SDK 接入引导。
+- 门户与控制台均支持日间 / 夜间外观：首次访问随系统切换，点击导航栏太阳或月亮开关可固定日间或夜间模式，选择保存在当前浏览器并同步到同站其他标签页；页脚「外观偏好」选择「跟随系统」可恢复自动切换。页眉与页脚展示良策 AI 公司标志，页脚提供良策官网（https://www.liangce.ai/）入口。首页「开始使用」按钮在鼠标移入（或键盘聚焦）时播放一次弹簧蓄力、弹起旋转 360° 并落下回弹的动效；触摸设备与「减少动态效果」环境下不播放。
 
 ### 两种开户方式
 
@@ -171,11 +176,11 @@ chmod 644 rates.json
 
 ### 费率表
 
-rates.example.json 仅为演示，示例上游成本假设为售价的 60%，不代表你方折扣。正式运行使用 rates.json 和后台已保存的覆盖价格。先对照合同校正每个模型和时段的 price 标准售价、cost 估计进价，顺序均为 **缓存命中输入、未命中输入、输出**，单位元/百万 Tokens，最多三位小数。没有峰谷差异时，两段填写相同费率。下架的模型请删掉对应配置。仅适用于按这三项计量的文本接口。
+rates.example.json 为腾讯云 TokenHub 全系模型的示例费率，由 public/catalog.js 中的官方目录价（2026-12-24）按售价 5 折、基础成本 4 折（腾讯系渠道价）生成，可用 node rates.mjs --write 重新生成或 node rates.mjs 输出正式环境费率。清单、展示名与厂商说明以 catalog.js 为准；rates.json 中未收录的模型自动按通用文案展示。长上下文阶梯档（minimax-m3、qwen3.5-plus 超阈值部分）与 Kimi 缓存写入价未纳入网关计费，均按基础档计费与展示。正式运行使用 rates.json 和后台已保存的覆盖价格。先对照合同校正每个模型和时段的 price 标准售价、cost 估计进价，顺序均为 **缓存命中输入、未命中输入、输出**，单位元/百万 Tokens，最多三位小数。没有峰谷差异时，两段填写相同费率。下架的模型请删掉对应配置。仅适用于按这三项计量的文本接口。
 
 北京时间周一至周五 09:00–12:00、14:00–18:00 使用 peak，其他时间使用 off。holidays 填写不计高峰的法定节假日，如 ["2027-01-01"]，每年按上游日历更新，空列表不排除工作日假期。客户单价按折扣取至 0.001 元，正价最低 0.001 元。单次请求在准入时保存费率快照，以十亿分之一元记账。活动赠金、支付手续费、税费和上游账单舍入差异不计入预估毛利。
 
-参考 [DeepSeek 价格](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/) 与 [开放平台协议](https://cdn.deepseek.com/policies/zh-CN/deepseek-open-platform-terms-of-service.html)。
+价目参考 [腾讯云 TokenHub 在线推理价格](https://cloud.tencent.com/document/product/1823/130055) 与 [DeepSeek 价格](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)；上游协议参考 [DeepSeek 开放平台协议](https://cdn.deepseek.com/policies/zh-CN/deepseek-open-platform-terms-of-service.html)。
 
 ### 容器启动
 
@@ -214,7 +219,7 @@ docker compose exec -T relay node finance.mjs backup
 | 服务启动、路由和请求转发 | [server.mjs](server.mjs) · [relay.mjs](relay.mjs) · [channels.mjs](channels.mjs) |
 | 账本、核对与备份 | [store.mjs](store.mjs) · [finance.mjs](finance.mjs) |
 | 门户、工作台和运营后台 | [portal.mjs](portal.mjs) · [console.mjs](console.mjs) · [operations.mjs](operations.mjs) · [public/](public/) |
-| 费率与部署 | [rates.example.json](rates.example.json) · [compose.yaml](compose.yaml) · [Caddyfile](Caddyfile) |
+| 费率与部署 | [rates.example.json](rates.example.json) · [rates.mjs](rates.mjs) · [public/catalog.js](public/catalog.js) · [compose.yaml](compose.yaml) · [Caddyfile](Caddyfile) |
 
 ### 运行测试
 
@@ -230,6 +235,7 @@ node --test --test-timeout=12000 test.mjs
 
 首页使用 [21st.dev Spline Scene](https://21st.dev/@serafimcloud/components/splite) 对应的[原始场景](https://prod.spline.design/kZDDjO5HuC9GJUM2/scene.splinecode)，通过 @splinetool/react-spline 和 @splinetool/runtime 的 WebGL 版本渲染。鼠标经过画布外的文案区时也会驱动场景自带的跟随行为。无需第三方 CDN，不使用静态机器人图片。浏览器需启用 WebGL 2。
 
+- 公司标志 public/liangce.png 取自[公司官网](https://www.liangce.ai/)的透明原图，页眉与页脚通过 CSS 蒙版适配日间和夜间背景，站点图标保留原色。外观偏好由 public/theme.js 在首屏渲染前同步应用，避免明暗闪烁；厂商标志（腾讯混元、通义千问、Kimi、智谱、MiniMax、MiMo、阶跃星辰）来自 LobeHub Icons，DeepSeek 使用 public/whale.svg。
 - 运行站点无需构建。组件源码在 hero/robot.jsx，已构建文件、场景和所需的 WebAssembly 模块在 public/ 内。若修改组件，在 hero 目录使用 pnpm install 和 pnpm run build 重新构建。
 - 仅官网首页在系统箭头周围显示蓝紫色柔光，移动时带有轻微拖尾，停下后拖尾在约 0.7 秒内消失。触摸操作、减少动态效果或强制颜色模式下不显示。
 - 浏览器测试覆盖光晕定位与淡化、按钮悬停、触屏菜单及 Spline 机器人转头方向。

@@ -35,7 +35,7 @@ export function peak(t,holidays){
 export function validateRates({models,holidays}){
   check(Array.isArray(holidays) && holidays.every(x=>/^\d{4}-\d\d-\d\d$/.test(x)) && Object.keys(models).length,'价格配置缺失')
   for(const [id,rates] of Object.entries(models)){
-    check(/^deepseek-[\w.-]{1,48}$/.test(id),'模型名称无效')
+    check(/^[a-z0-9][a-z0-9._/-]{0,63}$/.test(id),'模型名称无效')
     for(const when of ['off','peak']) for(const field of ['price','cost']){
       const a=rates[when][field]
       check(Array.isArray(a)&&a.length===3&&a.every(n=>n>=0&&n<=1000&&Number.isInteger(Math.round(n*1000))&&Math.round(n*1000)/1000===n)&&a[0]<=a[1]&&a[1]>0&&a[2]>0,'费率无效')

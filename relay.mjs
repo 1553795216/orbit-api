@@ -1,4 +1,6 @@
 import {check,peak,hash} from './store.mjs'
+import {offers} from './public/catalog.js'
+const vendor=Object.fromEntries(offers.map(o=>[o.id,o.vendor]))
 import {once} from 'node:events'
 import {rejected} from './channels.mjs'
 
@@ -30,7 +32,7 @@ export async function relay(req,res,body,store,config){
   if(req.url==='/v1/models'){
     const k=store.one('SELECT model FROM keys k JOIN accounts a ON a.id=k.uid WHERE digest=? AND k.active AND a.active AND (NOT k.expires OR k.expires>?)',hash(key),Date.now())
     check(k,'无效或已停用的 API Key',401)
-    return {object:'list',data:Object.keys(models).filter(m=>!k.model||k.model===m).map(id=>({id,object:'model',owned_by:'deepseek'}))}
+    return {object:'list',data:Object.keys(models).filter(m=>!k.model||k.model===m).map(id=>({id,object:'model',owned_by:vendor[id]||'orbit'}))}
   }
   const {model,messages,stream=false,max_tokens=4096}=body
   check(typeof model==='string'&&Object.hasOwn(models,model),'暂不支持此模型')

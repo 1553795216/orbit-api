@@ -1,4 +1,5 @@
 import icons from './icons.js'
+import {offers as catalog,vendors,hotIds} from './catalog.js'
 import {calculator,calculatorEvents,computeQuote,monitor,enhanceLanding} from './landing.js'
 const $=s=>document.querySelector(s)
 const dom=$('#page')
@@ -6,13 +7,21 @@ const path=location.pathname
 const apiBase=location.origin+'/v1'
 const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const icon=(s,w=17)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true">${icons[s]}</svg>`
-let site,ids,model,period,lang='cURL',timer,paintStatus
+let site,ids,model,period,lang='cURL',timer,paintStatus,hotOnly=false
+// 模型广场排布：compact 为参考项目的三列简洁卡片（默认），detailed 为含说明与服务状态的详细卡片。
+let modelView=(()=>{try{return localStorage.getItem('orbit.modelView')==='detailed'?'detailed':'compact'}catch{return 'compact'}})()
 const links={'/':'首页','/models':'模型广场','/pricing':'价格','/playground':'在线调试','/docs':'开发文档','/#status':'服务状态'}
-const brand='<a href="/" class="wordmark"><img src="/mark.svg" alt="">Orbit API</a>'
+const OFFICIAL='https://www.liangce.ai/'
+const brand='<a href="/" class="wordmark" aria-label="良策 AI · Orbit API"><i class="brand-mark" aria-hidden="true"></i><strong>良策 AI</strong><span class="brand-product">Orbit API</span></a>'
 const button=(href,text,type='solid')=>`<a class="button ${type}" href="${href}">${text}</a>`
 const copy=text=>`<button class="copy" data-copy="${E(text)}" aria-label="复制">${icon('Copy',16)}</button>`
-const describe=id=>id.includes('flash')?['DeepSeek Flash','极速','快速响应，适合智能客服、内容生成与高频调用。']:id==='deepseek-v4-pro'?['DeepSeek V4 Pro','旗舰','擅长复杂推理、代码生成与多步骤任务。']:[id,'对话','通过兼容 OpenAI 的接口接入你的应用。']
-const fmt=n=>'¥'+Number(n.toFixed(6))
+const byId=new Map(catalog.map(o=>[o.id,o]))
+const isHot=id=>hotIds.includes(id)
+// 模型展示信息来自 public/catalog.js；未收录的自定义模型使用通用文案。
+const describe=id=>{const m=byId.get(id);return m?[m.name,m.vision?'多模态':m.tiered?'阶梯计价':isHot(id)?'热门':m.alias?'兼容 ID':'对话',m.desc]:[id,'对话','通过兼容 OpenAI 的接口接入你的应用。']}
+const catalogMeta=id=>{const m=byId.get(id),v=m&&vendors[m.vendor];return v?{vendor:m.vendor,vendorName:v.name,logo:v.logo,entry:m}:{vendor:'other',vendorName:'其他兼容模型',logo:'',entry:null}}
+// 与 liangcetokenhub 一致：至少两位小数，最多九位（如 ¥3.00、¥0.013、¥1.468）。
+const fmt=n=>'¥'+Number(n).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:9})
 const rates=(id,p=period)=>site.models[id][p]
 const pick=(active=model)=>ids.map(id=>`<option value="${id}" ${active===id?'selected':''}>${describe(id)[0]}</option>`).join('')
 const whale='<img class="whale" src="/whale.svg" alt="">'
@@ -27,25 +36,81 @@ async function api(name,body={}){
   if(!r.ok)throw Error(result.error?.message||'请求失败')
   return result
 }
+function appearanceSelect(){
+  const pref=OrbitTheme.preference()
+  return `<label class="appearance-select">${icon('Monitor',15)}<select aria-label="外观偏好" data-appearance-select>${[['system','跟随系统'],['light','日间模式'],['dark','夜间模式']].map(([value,text])=>`<option value="${value}" ${pref===value?'selected':''}>${text}</option>`).join('')}</select>${icon('ChevronDown',14)}</label>`
+}
+function themeSwitch(){
+  const theme=OrbitTheme.theme()
+  return `<div class="theme-switch" role="group" aria-label="切换外观">
+    <button type="button" data-appearance="light" aria-pressed="${theme==='light'}" aria-label="日间模式" title="日间模式">${icon('Sun',16)}</button>
+    <button type="button" data-appearance="dark" aria-pressed="${theme==='dark'}" aria-label="夜间模式" title="夜间模式">${icon('Moon',16)}</button></div>`
+}
+// Keep the segmented switch and the footer select in step with the resolved theme,
+// including changes that come from the system preference or another tab.
+function syncAppearance(){
+  const theme=OrbitTheme.theme(),pref=OrbitTheme.preference()
+  document.querySelectorAll('.theme-switch [data-appearance]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.appearance===theme)))
+  const select=$('[data-appearance-select]')
+  if(select&&select.value!==pref)select.value=pref
+}
 function header(){
   return `<header><div class="shell row">${brand}<nav id="nav">${Object.entries(links).map(([url,name])=>`<a class="${path===url?'current':''}" href="${url}">${name}</a>`).join('')}</nav>
-  <div class="actions">${site.role?'':'<a class="login" href="/login">登录</a>'}
+  <div class="actions">${themeSwitch()}${site.role?'':'<a class="login" href="/login">登录</a>'}
   ${button(site.role?'/'+site.role:'/login', (site.role==='admin'?'管理后台':'控制台')+icon('ArrowUpRight',16),'navbtn')}
   <button class="menu" aria-label="导航菜单" aria-expanded="false">${icon('Menu',22)}</button></div></div></header>`
 }
 function footer(){
-  return `<footer><div class="shell row">${brand}<span>${site.demo?'本地演示 · 模拟数据及模型回复':'© '+new Date().getFullYear()+' Orbit API'}</span><div class="actions"><a href="/docs">开发文档</a><a href="/login">账户登录</a><a href="/admin">管理入口</a></div></div></footer>`
+  return `<footer><div class="shell"><div class="row footer-main">${brand}
+    <div class="actions footer-links"><a href="/docs">开发文档</a><a href="/login">账户登录</a><a href="/admin">管理入口</a>
+    <a class="official" href="${OFFICIAL}" target="_blank" rel="noopener noreferrer">良策官网 ${icon('ArrowUpRight',14)}</a>${appearanceSelect()}</div></div>
+    <div class="row footer-credits"><span>© ${new Date().getFullYear()} 深圳市依然电商科技有限公司</span><span>${site.demo?'本地演示 · 模拟数据及模型回复':'Orbit API · 腾讯云 TokenHub 全系模型'}</span></div></div></footer>`
 }
-function tiles(list){
+function viewSwitch(){
+  return `<div class="view-switch" role="group" aria-label="排布方式">
+    <button type="button" data-view="compact" aria-pressed="${modelView==='compact'}" aria-label="简洁排布" title="简洁排布">${icon('LayoutGrid',15)}<span>简洁</span></button>
+    <button type="button" data-view="detailed" aria-pressed="${modelView==='detailed'}" aria-label="详细展示" title="详细展示">${icon('List',15)}<span>详细</span></button></div>`
+}
+// 模型卡片：compact 为参考项目的三列简洁卡片；detailed 含说明、缓存命中价、服务状态与更多操作。
+// 首页「模型与服务状态」固定用详细样式，模型广场按当前排布方式渲染。
+function tiles(list,mode=path==='/'?'detailed':modelView){
   return list.map(id=>{
     const slot=path==='/'?site.period:period
-    const [title,tag,desc]=describe(id),[hit,input,output]=rates(id,slot)
-    return `<article class="box model ${id.includes('pro')?'pro':''}">
-      <a class="open" aria-label="调试 ${title}" href="/playground?model=${id}">${icon('ArrowUpRight',21)}</a>
-      <div class="modelHead">${whale}<div><h3>${title} <sup>${tag}</sup></h3><code>${id}</code>${copy(id)}</div></div>
-      <p>${desc}</p><div class="prices"><span>输入 <b>${fmt(input)}</b></span><span>输出 <b>${fmt(output)}</b></span><small>/ 百万 Tokens</small><a href="/pricing?model=${id}&period=${slot}">试算 ${icon('ChevronRight',14)}</a></div>
+    const [title,,desc]=describe(id),meta=catalogMeta(id),entry=meta.entry,[hit,input,output]=rates(id,slot)
+    const official=site.reference.models[id]?.[slot]
+    const mark=(ours,ref)=>ref!=null&&ref>ours?`<del aria-label="官方目录价 ${fmt(ref)}">${fmt(ref)}</del>`:''
+    const badge=entry?.official.peak?(slot==='peak'?'高峰时段':'空闲时段'):entry?.tiered?'阶梯计价':entry?.vision?'多模态':isHot(id)?'热门':''
+    const flags=[entry?.direct?'原厂直供':'',entry?.region||'',entry?.alias?'兼容 ID':''].filter(Boolean).join(' · ')
+    const head=`<div class="offer-head">
+        <span class="vendor-logo">${meta.logo?`<img src="${meta.logo}" alt="">`:`<span class="vendor-generic">${icon('Box',22)}</span>`}</span>
+        <div class="offer-title"><h3>${title}</h3><span class="vendor">${meta.vendorName}${flags?' · '+flags:''}</span></div>
+        ${badge?`<span class="offer-badge">${badge}</span>`:''}
+      </div>
+      <div class="offer-id"><code>${id}</code>${copy(id)}</div>`
+    if(mode==='compact')return `<article class="box model offer compact" data-model="${id}">
+      ${head}
+      <dl class="offer-rates">
+        <div><dt>输入</dt><dd><b>${fmt(input)}</b>${mark(input,official?.[1])}</dd></div>
+        <div><dt>输出</dt><dd><b>${fmt(output)}</b>${mark(output,official?.[2])}</dd></div>
+      </dl>
+      <div class="offer-actions">
+        <a href="/pricing?model=${id}">${icon('Calculator',15)}估算费用</a>
+        <a class="accent" href="/docs?model=${id}">调用示例 ${icon('ArrowRight',15)}</a>
+      </div>
+    </article>`
+    return `<article class="box model offer ${id.includes('pro')?'pro':''}" data-model="${id}">
+      ${head}
+      <p class="offer-desc">${desc}</p>
+      <dl class="offer-rates">
+        <div><dt>输入<small>缓存未命中</small></dt><dd><b>${fmt(input)}</b><small>/ 百万 Tokens</small>${mark(input,official?.[1])}</dd></div>
+        <div><dt>输出</dt><dd><b>${fmt(output)}</b><small>/ 百万 Tokens</small>${mark(output,official?.[2])}</dd></div>
+      </dl>
+      <div class="offer-cache">缓存命中 <b>${fmt(hit)}</b> / 百万 Tokens</div>
       <div class="health" data-health="${id}">正在获取服务状态…</div>
-      ${path==='/models'?`<div class="row"><a href="/pricing?model=${id}">命中输入 ${fmt(hit)} / 百万 Tokens</a><a class="accent" href="/docs?model=${id}">接入示例 ${icon('ArrowRight')}</a></div>`:''}
+      <div class="offer-actions">
+        <a href="/pricing?model=${id}">${icon('Calculator',15)}估算费用</a>
+        <div class="offer-links"><a class="accent" href="/playground?model=${id}">${icon('SquareTerminal',15)}在线调试</a><a class="accent" href="/docs?model=${id}">接入示例 ${icon('ArrowRight',15)}</a></div>
+      </div>
     </article>`
   }).join('')
 }
@@ -77,7 +142,7 @@ function faq(){
     <div>${qa.map(([q,a])=>`<details name="faq"><summary>${q}${icon('Plus',18)}</summary><p>${a}</p></details>`).join('')}</div></section>`
 }
 function home(){
-  const top=ids.find(id=>id.includes('pro'))||ids[0]
+  const top=hotIds.find(id=>ids.includes(id))||ids[0]
   return `<section class="hero"><div class="shell">
     <div class="portrait"><div id="spline" data-status="loading" role="img" aria-label="跟随指针转动的 3D 机器人"></div><div class="spline-loading" role="status">正在载入 3D 场景</div><div class="spline-error">暂时无法显示 3D 场景，请检查 WebGL 支持并刷新。</div></div>
     <svg class="trajectory" aria-hidden="true" viewBox="0 0 1200 620" preserveAspectRatio="none">
@@ -89,9 +154,9 @@ function home(){
     </svg><canvas id="stars" aria-hidden="true"></canvas>
     <div class="intro">
       <a class="release" href="/models?model=${top}"><span></span>${describe(top)[0]} 现已支持 ${icon('ChevronRight',15)}</a>
-      <h1>一站接入<br><em>DeepSeek API</em></h1>
+      <h1>一站接入<br><em>全系大模型</em></h1>
       <p>兼容 OpenAI 接口，按实际用量计费。<br>在一个控制台管理密钥、用量和预算。</p>
-      <div class="actions">${button(site.role?'/'+site.role:'/register','开始使用'+icon('ArrowRight',19))}${button('/docs',icon('BookOpen',18)+'查看文档','subtle')}</div>
+      <div class="actions"><a class="button solid cta" id="heroCta" href="${site.role?'/'+site.role:'/register'}"><span class="cta-label">开始使用</span><span class="cta-arrow" aria-hidden="true">${icon('ArrowRight',19)}${icon('ArrowRight',19)}</span></a>${button('/docs',icon('BookOpen',18)+'查看文档','subtle')}</div>
     </div></div></section>
     <section class="shell featured" id="status"><div class="row"><h2>模型与服务状态</h2><a href="/models">全部模型 ${icon('ArrowRight',16)}</a></div>
     ${statusLine()}<div class="grid">${tiles(ids.slice(0,2))}</div></section>
@@ -99,11 +164,23 @@ function home(){
 }
 const heading=(title,subtitle)=>`<section class="heading"><h1>${title}</h1><p>${subtitle}</p></section>`
 const periodButtons=()=>`<div class="tabs period"><button data-period="off">空闲时段</button><button data-period="peak">高峰时段</button></div>`
-const note=()=>`<p class="note">当前为${site.period==='peak'?'高峰':'空闲'}时段。北京时间周一至周五 09:00–12:00、14:00–18:00 为高峰时段，平台配置的节假日除外。模型列表展示标准价，输入指缓存未命中。${site.demo?'本地演示采用示例价格。':''}</p>`
+const periodNote=()=>`当前为${period==='peak'?'高峰':'空闲'}时段。北京时间周一至周五 09:00–12:00、14:00–18:00 为高峰时段，平台配置的节假日除外。模型列表展示标准价（腾讯云官方目录价 5 折），输入指缓存未命中${site.demo?'，本地演示采用示例价格':''}。长上下文阶梯档与缓存写入价格暂按基础档展示。`
+const note=()=>`<p class="note" id="periodNote">${periodNote()}</p>`
 function models(){
-  return `${heading('模型广场','选择适合应用场景的模型，复制模型 ID 或直接在线调试。')}
-  <div class="row controls"><div class="search">${icon('Search')}<input type="search" id="query" placeholder="搜索模型名称或 ID"></div>${periodButtons()}</div>
-  ${statusLine()}<div class="grid" id="tiles"></div>${note()}`
+  const families=[...new Map(ids.map(id=>{const m=catalogMeta(id);return [m.vendor,m.vendorName]})).entries()]
+  const hasHot=ids.some(isHot)
+  return `<section class="heading"><span class="eyebrow">MODEL LIBRARY</span><h1>模型广场</h1><p>腾讯云 TokenHub 全系 ${ids.length} 个模型，按百万 Token 展示人民币价格，对外售价为官方目录价 5 折。</p></section>
+  <div class="catalog-info"><a href="${site.reference.url}" target="_blank" rel="noopener noreferrer">腾讯云 TokenHub 官方目录价 · ${site.reference.date} 核对 ${icon('ArrowUpRight',15)}</a><span>划线价为腾讯云官方目录价，对外售价 5 折</span>${site.demo?'<span role="note">本地演示采用示例价格</span>':''}</div>
+  <div class="catalog-toolbar">
+    <label class="catalog-search">${icon('Search',18)}<input type="search" id="query" placeholder="搜索模型名称、厂商、ID 或特点" aria-label="搜索模型名称、厂商、ID 或特点"></label>
+    ${families.length>1?`<label class="vendor-filter"><select id="vendor" aria-label="模型厂商"><option value="">全部厂商</option>${families.map(([value,name])=>`<option value="${value}">${name}</option>`).join('')}</select>${icon('ChevronDown',15)}</label>`:''}
+    ${hasHot?`<button type="button" class="hot-filter" data-hot="1" aria-pressed="${hotOnly}">${icon('Flame',16)}热门推荐</button>`:''}
+    ${viewSwitch()}
+    ${periodButtons()}
+    <p class="catalog-count" id="tileCount" aria-live="polite">共 ${ids.length} 个模型</p>
+  </div>
+  ${statusLine()}<div class="grid${modelView==='compact'?' tiles-compact':''}" id="tiles"></div>${note()}
+  <aside class="catalog-guide">${icon('SquareTerminal',21)}<span>已在使用 OpenAI SDK？更换 Base URL、密钥和模型 ID 即可接入。</span><a class="accent" href="/docs">查看接入文档 ${icon('ArrowRight',16)}</a></aside>`
 }
 function pricing(){
   return `${heading('模型价格','按 Token 用量计费，缓存命中和未命中输入分别结算。')}
@@ -117,13 +194,25 @@ function refresh(){
     b.setAttribute('aria-pressed',String(b.dataset.period===period))
   })
   if($('#tiles')){
-    const q=$('#query').value.toLowerCase().trim()
-    const list=[model,...ids.filter(x=>x!==model)].filter(id=>(id+' '+describe(id)[0]).toLowerCase().includes(q))
-    $('#tiles').innerHTML=tiles(list)||'<p>没有匹配的模型，请更换关键词。</p>'
+    const q=($('#query')?.value||'').toLowerCase().trim(),family=$('#vendor')?.value||''
+    const list=[model,...ids.filter(x=>x!==model)].filter(id=>{
+      const meta=catalogMeta(id)
+      return (!hotOnly||isHot(id))&&(!family||meta.vendor===family)&&[id,...describe(id),meta.vendorName].join(' ').toLowerCase().includes(q)
+    })
+    const tilesEl=$('#tiles')
+    tilesEl.classList.toggle('tiles-compact',modelView==='compact')
+    tilesEl.innerHTML=tiles(list)||`<div class="catalog-notice" role="status">${icon('Search',20)}<span>没有找到匹配的模型</span><button type="button" class="text-action" data-clear="models">清除筛选</button></div>`
+    const count=$('#tileCount')
+    if(count)count.textContent='共 '+list.length+' 个模型'
+    const hotBtn=$('.hot-filter')
+    if(hotBtn){hotBtn.setAttribute('aria-pressed',String(hotOnly));hotBtn.classList.toggle('on',hotOnly)}
+    document.querySelectorAll('.view-switch [data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===modelView)))
   }
   if($('#rates')){
     $('#rates').innerHTML=ids.map(id=>`<tr><td>${whale}${describe(id)[0]}</td>${rates(id).map(n=>'<td>'+fmt(n)+'</td>').join('')}</tr>`).join('')
   }
+  const currentNote=$('#periodNote')
+  if(currentNote)currentNote.textContent=periodNote()
   if($('.calc'))computeQuote(site,period)
   paintStatus?.()
 }
@@ -227,8 +316,12 @@ document.addEventListener('click',async e=>{
   }
   const b=e.target.closest('button')
   if(!b)return
-  const {role,copy,period:p,lang:l}=b.dataset
+  const {role,copy,period:p,lang:l,appearance,clear,hot,view}=b.dataset
   try{
+    if(appearance)OrbitTheme.choose(appearance)
+    if(view&&view!==modelView){modelView=view;try{localStorage.setItem('orbit.modelView',view)}catch{};refresh()}
+    if(hot){hotOnly=!hotOnly;refresh()}
+    if(clear==='models'){if($('#query'))$('#query').value='';if($('#vendor'))$('#vendor').value='';hotOnly=false;refresh()}
     if(role){await api('demo',{role});location.assign('/'+role)}
     if(copy){await navigator.clipboard.writeText(copy);toast('已复制')}
     if(p){period=p;refresh()}
@@ -236,6 +329,27 @@ document.addEventListener('click',async e=>{
     if(b.matches('.menu'))b.setAttribute('aria-expanded',$('#nav').classList.toggle('show'))
   }catch(err){toast(err.message)}
 })
+document.addEventListener('change',e=>{
+  if(e.target.matches('[data-appearance-select]'))OrbitTheme.choose(e.target.value)
+})
+// 「开始使用」弹簧动效：鼠标移入触发一次「蓄力压缩 → 弹起旋转 360° → 落下回弹衰减」。
+// 弹起时按钮会短暂离开光标，单靠 :hover 会被打断，所以由脚本添加 .is-springing，动画结束后再移除。
+function springCta(){
+  const cta=$('#heroCta')
+  if(!cta)return
+  let springing=false
+  cta.addEventListener('pointerenter',e=>{
+    if(e.pointerType!=='mouse'||springing)return
+    if(!matchMedia('(min-width: 761px)').matches||matchMedia('(prefers-reduced-motion: reduce)').matches)return
+    springing=true
+    cta.classList.add('is-springing')
+  })
+  cta.addEventListener('animationend',e=>{
+    if(e.animationName!=='cta-spring-jump')return
+    springing=false
+    cta.classList.remove('is-springing')
+  })
+}
 function orbitCursor(){
   const enabled=matchMedia('(any-pointer: fine) and (prefers-reduced-motion: no-preference) and (forced-colors: none)')
   const glow=document.createElement('span')
@@ -264,10 +378,11 @@ function orbitCursor(){
       const distance=points.length-i
       const intensity=(1-distance/21)*Math.min(1,distance/4)
       const x=100+p.x-anchor.x,y=100+p.y-anchor.y
+      const light=document.documentElement.dataset.theme==='light'
       const brush=ctx.createRadialGradient(x,y,0,x,y,13)
-      brush.addColorStop(0,'#8dbaff')
-      brush.addColorStop(1,'#8975ff00')
-      ctx.globalAlpha=.085*intensity*(1-Math.max(0,now-p.time)/720)**2
+      brush.addColorStop(0,light?'#4470ff':'#8dbaff')
+      brush.addColorStop(1,light?'#6a4fe600':'#8975ff00')
+      ctx.globalAlpha=(light?.1:.085)*intensity*(1-Math.max(0,now-p.time)/720)**2
       ctx.fillStyle=brush
       ctx.fillRect(x-13,y-13,26,26)
     })
@@ -327,12 +442,13 @@ function scene(){
     if(t-prev<(compact?64:33)&&updates)return
     prev=t;x+=(mx-x)*.095;y+=(my-y)*.095
     g.clearRect(0,0,w,h)
+    const light=document.documentElement.dataset.theme==='light'
     const glow=g.createRadialGradient(w*x,h*y,1,w*x,h*y,280)
-    glow.addColorStop(0,'#566bfc17');glow.addColorStop(1,'#546bff00')
+    glow.addColorStop(0,light?'#5a74ff1c':'#566bfc17');glow.addColorStop(1,'#546bff00')
     g.fillStyle=glow;g.fillRect(0,0,w,h)
     for(const [u,v,a,z] of stars){
       const sx=w*u+(x-.5)*36*z,sy=h*v+(y-.5)*25*z
-      g.fillStyle='rgba(155,191,255,'+(.11+z*.36+.12*Math.sin(a+t*.0018))+')'
+      g.fillStyle=light?'rgba(72,100,196,'+(.10+z*.24+.06*Math.sin(a+t*.0018))+')':'rgba(155,191,255,'+(.11+z*.36+.12*Math.sin(a+t*.0018))+')'
       g.beginPath();g.arc(sx,sy,.3+z*.84,0,Math.PI*2);g.fill()
       if(z>.956){
         g.fillRect(sx-3,sy-.35,6,.7)
@@ -360,6 +476,7 @@ function scene(){
   new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;resume()}).observe(c)
   document.addEventListener('visibilitychange',resume)
   reduce.addEventListener('change',resume)
+  OrbitTheme.onChange(resume)
 }
 async function init(){
   if(location.hash.startsWith('#activate=')){location.replace('/console'+location.hash);return}
@@ -372,7 +489,10 @@ async function init(){
   const view={'/':home,'/models':models,'/pricing':pricing,'/docs':docs,'/playground':playground,'/login':()=>login(false),'/register':()=>login(true)}
   if(path!=='/')document.title=(links[path]||(path==='/register'?'申请账户':'登录'))+' · Orbit API'
   dom.innerHTML=header()+'<main class="'+(path==='/'?'landing':'shell inner')+'">'+view[path]()+'</main>'+footer()
+  OrbitTheme.onChange(syncAppearance)
+  syncAppearance()
   if(path==='/'){
+    springCta()
     orbitCursor()
     enhanceLanding()
     scene()
@@ -385,6 +505,7 @@ async function init(){
   refresh()
   if($('#refreshStatus'))paintStatus=monitor(()=>api('status'))
   $('#query')?.addEventListener('input',refresh)
+  $('#vendor')?.addEventListener('change',refresh)
   if($('.calc'))calculatorEvents(site,()=>period)
   $('#codeModel')?.addEventListener('change',e=>{
     model=e.target.value
