@@ -5,6 +5,7 @@
 <h1 align="center">Orbit API</h1>
 <p align="center"><strong>腾讯云 TokenHub 全系模型 · 预付费 API 网关 · 开发者门户 · 运营后台</strong></p>
 <p align="center">
+  <a href="#首页预览">首页预览</a> ·
   <a href="#本地预览">快速开始</a> ·
   <a href="#请求流程">请求流程</a> ·
   <a href="#从开户到调用">客户接入</a> ·
@@ -15,6 +16,28 @@
 </p>
 
 Orbit API 面向按用量付费的签约客户。客户使用平台签发的密钥调用统一接口，网关用服务端保存的上游密钥转发请求，按客户约定的价格结算。模型广场收录腾讯云 TokenHub 全系 45 个模型（腾讯混元、DeepSeek、智谱 AI、月之暗面、MiniMax、小米 MiMo、阶跃星辰、通义千问），对外售价为官方目录价 5 折。运营人员可以按请求核对销售收入与采购成本。
+
+## 首页预览
+
+<table>
+  <tr>
+    <th width="65%">桌面端 · 深色与浅色</th>
+    <th width="35%">移动端</th>
+  </tr>
+  <tr>
+    <td valign="middle">
+      <a href="docs/screenshots/home-dark.jpg"><img src="docs/screenshots/home-dark.jpg" width="100%" alt="深色首页，蓝紫色星空背景与交互式 3D 机器人"></a><br>
+      <a href="docs/screenshots/home-light.jpg"><img src="docs/screenshots/home-light.jpg" width="100%" alt="浅色首页，顶部导航、开始使用和查看文档入口"></a>
+    </td>
+    <td valign="middle">
+      <a href="docs/screenshots/home-mobile.jpg"><img src="docs/screenshots/home-mobile.jpg" width="100%" alt="手机首页，折叠菜单与纵向排列的标题、按钮和机器人"></a>
+    </td>
+  </tr>
+</table>
+
+点击截图查看原图。[在本地运行](#本地预览)后，移动鼠标即可体验机器人跟随效果。
+
+## 核心功能
 
 | 🔑 客户接入 | 🔀 请求转发 | 📊 计费与对账 |
 | --- | --- | --- |
