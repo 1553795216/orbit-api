@@ -120,8 +120,6 @@ small{color:var(--sub);font-size:13px}
 .flex{display:flex;justify-content:space-between}
 .chart .actions{gap:9px}
 select,input{background:var(--field-bg);border:1px solid var(--field-border);border-radius:9px;height:39px;padding:0 12px;min-width:0}
-select{cursor:pointer;max-width:100%}
-.chart select{font-size:13px;height:34px;color:var(--chart-select);padding:0 8px}
 .legends{display:flex;gap:22px;margin:16px 0 21px;flex-wrap:wrap}
 .legend{font-size:13px;color:var(--legend)}
 .legend i{width:9px;height:9px}
@@ -157,7 +155,7 @@ td.empty{text-align:center;height:160px;color:var(--sub)}
 .title{margin:42px 0 26px}
 .tools{flex-wrap:wrap;gap:14px}
 .list>.tools{display:flex}
-.tools input,.tools select{font-size:13px;max-width:200px}
+.tools input{font-size:13px;max-width:200px}
 .search{padding-left:12px;border:1px solid var(--field-border);border-radius:9px;color:var(--sub)}
 .search input{border:0;padding-left:0;color:var(--ink);background:transparent}
 .summary,.pager{display:flex;justify-content:center;color:var(--sub);font-size:13px;padding:16px 24px}
@@ -173,18 +171,12 @@ footer.wrap{padding:30px 0 36px;display:flex;justify-content:space-between;align
 .foot-links{display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap}
 .foot-links a{display:inline-flex;align-items:center;gap:4px}
 .foot-links a:hover{color:var(--hover-ink)}
-.appearance-select{display:inline-flex;position:relative;align-items:center;color:var(--footer);gap:0}
-.appearance-select svg{position:absolute;left:9px;pointer-events:none}
-.appearance-select svg:last-child{left:auto;right:7px}
-.appearance-select select{appearance:none;-webkit-appearance:none;width:auto;height:31px;border-radius:9px;font-size:12.5px;line-height:1.4;padding:0 25px 0 28px;background:var(--appearance-bg);border:1px solid var(--appearance-border);color:var(--ink);cursor:pointer}
-.appearance-select select:hover{background:var(--icon-hover-bg)}
-.appearance-select option{background:var(--bg);color:var(--ink)}
 dialog{color:var(--ink);padding:28px;border:none;border-radius:20px;width:min(430px,92vw);box-shadow:var(--dialog-shadow);overflow-wrap:anywhere}
 dialog::backdrop{background:var(--backdrop);backdrop-filter:blur(4px)}
 dialog p.flex{font-size:13px;margin:14px 0}
 dialog p.flex b{color:var(--ink);max-width:75%;font-weight:500}
 label{display:grid;gap:8px;margin-top:19px;font-size:14px}
-label input,label select{width:100%;height:44px}
+label input{width:100%;height:44px}
 form p,.err{font-size:13px}
 .err{color:var(--err)}
 .wide{width:100%;margin-top:18px;height:43px}
@@ -227,7 +219,6 @@ form p,.err{font-size:13px}
  .spark{display:none}.short .stat:last-child{grid-column:1/-1}
  #charts{display:block;margin:14px 0}
  .pie,.list{margin-top:14px}.pie{padding:20px 24px}
- .chart select{padding-inline:4px;font-size:12px;height:32px}
  .chart .actions{gap:5px}.plot{margin-left:36px;height:150px}.axis span{right:calc(100% + 6px)}
  .point small,.axis span{font-size:10px}.plot circle{display:none}
  .title{margin:26px 0 20px;align-items:flex-start;flex-direction:column;gap:16px}

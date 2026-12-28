@@ -1,4 +1,5 @@
 import icons from './icons.js'
+import './select.js'
 import {offers as catalog,vendors,hotIds} from './catalog.js'
 import {calculator,calculatorEvents,computeQuote,monitor,enhanceLanding} from './landing.js'
 const $=s=>document.querySelector(s)
@@ -23,8 +24,22 @@ const catalogMeta=id=>{const m=byId.get(id),v=m&&vendors[m.vendor];return v?{ven
 // 与 liangcetokenhub 一致：至少两位小数，最多九位（如 ¥3.00、¥0.013、¥1.468）。
 const fmt=n=>'¥'+Number(n).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:9})
 const rates=(id,p=period)=>site.models[id][p]
-const pick=(active=model)=>ids.map(id=>`<option value="${id}" ${active===id?'selected':''}>${describe(id)[0]}</option>`).join('')
-const whale='<img class="whale" src="/whale.svg" alt="">'
+// 模型下拉按厂商分组，附带厂商图标与模型 ID 提示；原生 select 结构供自定义下拉渲染与表单提交共用。
+const pick=(active=model)=>{
+  const buckets=new Map(Object.keys(vendors).map(v=>[v,[]]))
+  for(const id of ids){
+    const meta=catalogMeta(id),key=buckets.has(meta.vendor)?meta.vendor:'other'
+    if(!buckets.has(key))buckets.set(key,[])
+    buckets.get(key).push(id)
+  }
+  return [...buckets].filter(([,list])=>list.length).map(([vendor,list])=>{
+    const name=vendors[vendor]?.name||'其他兼容模型'
+    return `<optgroup label="${E(name)}">${list.map(id=>{
+      const meta=catalogMeta(id)
+      return `<option value="${E(id)}"${meta.logo?` data-logo="${E(meta.logo)}"`:''} data-hint="${E(id)}"${active===id?' selected':''}>${E(describe(id)[0])}</option>`
+    }).join('')}</optgroup>`
+  }).join('')
+}
 function toast(text){
   $('#toast').textContent=text
   $('#toast').classList.add('show')
@@ -38,7 +53,7 @@ async function api(name,body={}){
 }
 function appearanceSelect(){
   const pref=OrbitTheme.preference()
-  return `<label class="appearance-select">${icon('Monitor',15)}<select aria-label="外观偏好" data-appearance-select>${[['system','跟随系统'],['light','日间模式'],['dark','夜间模式']].map(([value,text])=>`<option value="${value}" ${pref===value?'selected':''}>${text}</option>`).join('')}</select>${icon('ChevronDown',14)}</label>`
+  return `<label class="appearance-select"><select aria-label="外观偏好" data-appearance-select data-osel-icon="Monitor">${[['system','跟随系统'],['light','日间模式'],['dark','夜间模式']].map(([value,text])=>`<option value="${value}"${pref===value?' selected':''}>${text}</option>`).join('')}</select></label>`
 }
 function themeSwitch(){
   const theme=OrbitTheme.theme()
@@ -173,7 +188,7 @@ function models(){
   <div class="catalog-info"><a href="${site.reference.url}" target="_blank" rel="noopener noreferrer">腾讯云 TokenHub 官方目录价 · ${site.reference.date} 核对 ${icon('ArrowUpRight',15)}</a><span>划线价为腾讯云官方目录价，对外售价 5 折</span>${site.demo?'<span role="note">本地演示采用示例价格</span>':''}</div>
   <div class="catalog-toolbar">
     <label class="catalog-search">${icon('Search',18)}<input type="search" id="query" placeholder="搜索模型名称、厂商、ID 或特点" aria-label="搜索模型名称、厂商、ID 或特点"></label>
-    ${families.length>1?`<label class="vendor-filter"><select id="vendor" aria-label="模型厂商"><option value="">全部厂商</option>${families.map(([value,name])=>`<option value="${value}">${name}</option>`).join('')}</select>${icon('ChevronDown',15)}</label>`:''}
+    ${families.length>1?`<label class="vendor-filter"><select id="vendor" aria-label="模型厂商"><option value="">全部厂商</option>${families.map(([value,name])=>`<option value="${value}">${name}</option>`).join('')}</select></label>`:''}
     ${hasHot?`<button type="button" class="hot-filter" data-hot="1" aria-pressed="${hotOnly}">${icon('Flame',16)}热门推荐</button>`:''}
     ${viewSwitch()}
     ${periodButtons()}
@@ -209,7 +224,10 @@ function refresh(){
     document.querySelectorAll('.view-switch [data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===modelView)))
   }
   if($('#rates')){
-    $('#rates').innerHTML=ids.map(id=>`<tr><td>${whale}${describe(id)[0]}</td>${rates(id).map(n=>'<td>'+fmt(n)+'</td>').join('')}</tr>`).join('')
+    $('#rates').innerHTML=ids.map(id=>{
+      const meta=catalogMeta(id)
+      return `<tr><td><div class="price-model"><span class="vendor-logo price-logo">${meta.logo?`<img src="${E(meta.logo)}" alt="">`:`<span class="vendor-generic">${icon('Box',20)}</span>`}</span><span class="price-model-text"><b>${E(describe(id)[0])}</b><small>${E(meta.vendorName)}</small></span></div></td>${rates(id).map(n=>'<td>'+fmt(n)+'</td>').join('')}</tr>`
+    }).join('')
   }
   const currentNote=$('#periodNote')
   if(currentNote)currentNote.textContent=periodNote()

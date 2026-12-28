@@ -105,8 +105,7 @@ summary::-webkit-details-marker{display:none}
 .usage,.quote-panel{min-width:0;padding:clamp(24px,3vw,44px)}
 .usage label,.quote-panel .row{font-size:14px;color:var(--calc-label)}
 .usage .row label{display:block;margin:0}
-.usage select,.volumes input{width:100%;background:var(--calc-input-bg);border-color:var(--calc-input-border);height:46px;color:var(--ink)}
-.usage select{margin-top:9px}
+.volumes input{width:100%;background:var(--calc-input-bg);border-color:var(--calc-input-border);height:46px;color:var(--ink)}
 .usage small,.quote-panel small{color:var(--calc-small)}
 .volumes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:20px}
 .volumes label{font-size:13px;min-width:0}
@@ -132,7 +131,6 @@ summary::-webkit-details-marker{display:none}
 .steps h3 span{font:12px ui-monospace,monospace;color:var(--step-no-text);background:var(--step-no-bg);border-radius:8px;padding:8px}
 .sample .steps p{margin:5px 0 18px 44px;font-size:14px}
 .sample .base{margin:10px 0 22px 44px}
-.sample .steps select{margin:9px 0 10px 44px;width:calc(100% - 44px)}
 .sample .steps>a{margin-left:44px;font-size:14px}
 .sample .snippet{box-shadow:var(--snippet-card-shadow);border-color:var(--snippet-card-border)}
 .landing .faq{display:grid;grid-template-columns:.55fr 1fr;align-items:start;gap:48px;padding-bottom:94px}
@@ -195,7 +193,7 @@ summary::-webkit-details-marker{display:none}
   .source{gap:6px}
   .faq summary{font-size:15px}
   .sample .steps p{margin-left:0}
-  .sample .base,.sample .steps select,.sample .steps>a{margin-left:0;width:100%}
+  .sample .base,.sample .steps .osel,.sample .steps>a{margin-left:0;width:100%}
   .landing .faq{gap:22px;padding-bottom:48px}
 }
 @media(prefers-reduced-motion:reduce){

@@ -12,7 +12,7 @@ export {upstreamClient} from './channels.mjs'
 
 const types={wasm:'application/wasm',splinecode:'application/octet-stream',html:'text/html',css:'text/css',js:'text/javascript',png:'image/png',svg:'image/svg+xml',txt:'text/plain'}
 const sceneFiles=['robot.splinecode','spline-runtime.js','robot.js','process.js','process.wasm','bevel.js','bevel.wasm']
-const files=new Map(['index.html','app.js','style.css','icons.js',...sceneFiles,'spline-LICENSE.txt','mark.svg','liangce.png','theme.js','catalog.js','vendor-hunyuan.svg','vendor-qwen.svg','vendor-kimi.svg','vendor-zhipu.svg','vendor-minimax.svg','vendor-mimo.svg','vendor-stepfun.svg','whale.svg','portal.js','portal.css','lobe-LICENSE.txt','lucide-LICENSE.txt'].map(name=>['/'+name,name]))
+const files=new Map(['index.html','app.js','style.css','icons.js',...sceneFiles,'spline-LICENSE.txt','mark.svg','liangce.png','theme.js','select.js','select.css','catalog.js','vendor-hunyuan.svg','vendor-qwen.svg','vendor-kimi.svg','vendor-zhipu.svg','vendor-minimax.svg','vendor-mimo.svg','vendor-stepfun.svg','whale.svg','portal.js','portal.css','lobe-LICENSE.txt','lucide-LICENSE.txt'].map(name=>['/'+name,name]))
 files.set('/operations.js','operations.js')
 files.set('/landing.js','landing.js')
 files.set('/landing.css','landing.css')

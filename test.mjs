@@ -631,6 +631,7 @@ test('appearance themes, company branding and official site link are served',asy
     const html=await text(p)
     assert(html.includes('<script src="/theme.js"></script>'),p)
     assert(html.includes('href="/liangce.png"'),p)
+    assert(html.includes('href="/select.css"'),p)
   }
   for(const p of ['/portal.css','/landing.css','/style.css']){
     const css=await text(p)
@@ -662,6 +663,10 @@ test('model square ships vendor cards, search filters and the SDK guide',async()
   for(const s of ['view-switch','tiles-compact','data-view="compact"','data-view="detailed"','modelView','调用示例','orbit.modelView','<del aria-label="官方目录价'])assert(portal.includes(s),s)
   assert(portal.includes('minimumFractionDigits:2,maximumFractionDigits:9'))
   for(const s of ['.tiles-compact','.offer.compact','.view-switch','.offer-links a{color:var(--blue)}'])assert(css.includes(s),s)
+  // 价格表按厂商展示标志与厂商名，不再固定使用 DeepSeek 鲸鱼
+  for(const s of ['price-model','price-logo','price-model-text','meta.logo','meta.vendorName'])assert(portal.includes(s),s)
+  for(const s of ['.price-model','.price-model .price-logo','.price-model-text','.price-model small'])assert(css.includes(s),s)
+  assert(!portal.includes('class="whale"')&&!css.includes('img.whale'))
   assert(icons.includes('Calculator')&&icons.includes('SquareTerminal')&&icons.includes('Box')&&icons.includes('LayoutGrid')&&icons.includes('List'))
 })
 
@@ -732,4 +737,26 @@ test('public catalog exposes all 45 models, official reference and vendor logos'
   const script=await fetch(base+'/catalog.js')
   assert.equal(script.status,200)
   assert.match(script.headers.get('content-type'),/javascript/)
+})
+
+
+test('custom select component serves grouped model picker, search and keyboard support',async t=>{
+  const {server,store}=await createApp({...rates,path:':memory:',adminPass:pass,rpm:60,concurrency:4,upstream:simulated})
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(()=>{server.close();store.db.close()})
+  const base='http://127.0.0.1:'+server.address().port
+  const text=async p=>{const r=await fetch(base+p);assert.equal(r.status,200,p);return r.text()}
+  const js=await text('/select.js'),css=await text('/select.css')
+  assert.match((await fetch(base+'/select.js')).headers.get('content-type'),/javascript/)
+  assert.match((await fetch(base+'/select.css')).headers.get('content-type'),/text\/css/)
+  for(const s of ['Orbit Select','osel-pop','osel-trigger','osel-option','osel-listbox','OPTGROUP','data-osel-required','aria-activedescendant','is-invalid','osel-search','osel-group','Escape','ArrowDown','Home','End','typeahead'])assert(js.includes(s),s)
+  for(const s of ['.osel-trigger','.osel-pop','.osel-option','.osel-group','.osel.is-open','.osel.is-invalid','.osel-pop.is-enter','@keyframes osel-in',':root[data-theme=light]','.vendor-filter .osel-trigger','.appearance-select .osel-trigger','#root .chart .osel-trigger','.usage .osel-trigger'])assert(css.includes(s),s)
+  const portal=await text('/portal.js'),app=await text('/app.js')
+  assert(portal.includes("import './select.js'"))
+  assert(app.includes("import './select.js'"))
+  assert(portal.includes('<optgroup label='))
+  assert(portal.includes('data-logo=')&&portal.includes('data-hint='))
+  assert(portal.includes('data-osel-icon="Monitor"'))
+  assert(app.includes('data-osel-icon="Monitor"'))
 })

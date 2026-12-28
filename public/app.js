@@ -1,4 +1,5 @@
 import icons from './icons.js'
+import './select.js'
 import {operationsUI} from './operations.js'
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)]
 const root=$('#root'), modal=$('#modal'), notice=$('#notice')
@@ -31,7 +32,7 @@ const themeSwitch=()=>{
 }
 const appearanceSelect=()=>{
   const pref=OrbitTheme.preference()
-  return `<label class="appearance-select">${I('Monitor',15)}<select aria-label="外观偏好" data-appearance-select>${[['system','跟随系统'],['light','日间模式'],['dark','夜间模式']].map(([value,text])=>`<option value="${value}" ${pref===value?'selected':''}>${text}</option>`).join('')}</select>${I('ChevronDown',14)}</label>`
+  return `<label class="appearance-select"><select aria-label="外观偏好" data-appearance-select data-osel-icon="Monitor">${[['system','跟随系统'],['light','日间模式'],['dark','夜间模式']].map(([value,text])=>`<option value="${value}"${pref===value?' selected':''}>${text}</option>`).join('')}</select></label>`
 }
 function syncAppearance(){
   const theme=OrbitTheme.theme(),pref=OrbitTheme.preference()
@@ -401,7 +402,8 @@ async function exportLog(){
   link.download='orbit-'+S.today+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
 }
 async function submit(form){
-  const b=decode(form),a=form.id
+  // 表单里有 name="id" 的输入框时会遮蔽 form.id 属性，这里读取特性值。
+  const b=decode(form),a=form.getAttribute('id')
   if(a==='filters')return goLogs(b)
   if(a==='paid'||a==='reject'){
     await api('reconcile',{id:selected,confirm:a==='paid'})

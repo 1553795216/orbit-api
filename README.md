@@ -84,7 +84,9 @@ sequenceDiagram
 ### 模型广场与外观
 
 - 模型广场列出腾讯云 TokenHub 全系 45 个模型，按厂商（8 家）、名称、ID 或特点搜索，可开启「热门推荐」只看运营推荐模型，并切换空闲 / 高峰时段查看对应五折价。提供两种排布并记住选择（保存在当前浏览器）：简洁排布（默认，参考项目同款三列卡片，只保留厂商标志、模型 ID、输入 / 输出价格与估算费用、调用示例入口）与详细展示（增加模型说明、缓存命中价、近 24 小时服务状态及在线调试、接入示例入口）。两种排布都同时展示五折价与划线官方目录价。筛选无结果时可一键清除，页面底部保留 OpenAI SDK 接入引导。
+- 模型价格页（/pricing）逐行展示模型所属厂商的标志与厂商名（覆盖 8 家厂商），与模型广场卡片保持一致；模型广场、在线调试、开发文档和费用试算器中的模型下拉同样按厂商分组并显示对应标志。
 - 门户与控制台均支持日间 / 夜间外观：首次访问随系统切换，点击导航栏太阳或月亮开关可固定日间或夜间模式，选择保存在当前浏览器并同步到同站其他标签页；页脚「外观偏好」选择「跟随系统」可恢复自动切换。页眉与页脚展示良策 AI 公司标志，页脚提供良策官网（https://www.liangce.ai/）入口。首页「开始使用」按钮保持原位，鼠标悬停或键盘聚焦时通过内部箭头提供反馈。
+- 门户与控制台的模型、厂商筛选、外观偏好及控制台筛选等下拉选择统一改为自定义下拉组件（public/select.js + public/select.css）：浮层菜单随日夜间主题配色，模型选择按厂商分组并展示厂商标志与模型 ID，选项较多时支持关键词过滤，并支持方向键、Enter、Esc、首字母检索与表单必填校验；原生 select 仍保留在表单内，提交与脚本读写不受影响。
 
 ### 两种开户方式
 
@@ -235,7 +237,7 @@ node --test --test-timeout=12000 test.mjs
 
 首页使用 [21st.dev Spline Scene](https://21st.dev/@serafimcloud/components/splite) 对应的[原始场景](https://prod.spline.design/kZDDjO5HuC9GJUM2/scene.splinecode)，通过 @splinetool/react-spline 和 @splinetool/runtime 的 WebGL 版本渲染。鼠标经过画布外的文案区时也会驱动场景自带的跟随行为。无需第三方 CDN，不使用静态机器人图片。浏览器需启用 WebGL 2。
 
-- 公司标志 public/liangce.png 取自[公司官网](https://www.liangce.ai/)的透明原图，页眉与页脚通过 CSS 蒙版适配日间和夜间背景，站点图标保留原色。外观偏好由 public/theme.js 在首屏渲染前同步应用，避免明暗闪烁；厂商标志（腾讯混元、通义千问、Kimi、智谱、MiniMax、MiMo、阶跃星辰）来自 LobeHub Icons，DeepSeek 使用 public/whale.svg。
+- 公司标志 public/liangce.png 取自[公司官网](https://www.liangce.ai/)的透明原图，页眉与页脚通过 CSS 蒙版适配日间和夜间背景，站点图标保留原色。外观偏好由 public/theme.js 在首屏渲染前同步应用，避免明暗闪烁；下拉选择器由 public/select.js 自动增强原生 select，样式位于 public/select.css；厂商标志（腾讯混元、通义千问、Kimi、智谱、MiniMax、MiMo、阶跃星辰）来自 LobeHub Icons，DeepSeek 使用 public/whale.svg。
 - 运行站点无需构建。组件源码在 hero/robot.jsx，已构建文件、场景和所需的 WebAssembly 模块在 public/ 内。若修改组件，在 hero 目录使用 pnpm install 和 pnpm run build 重新构建。
 - 仅官网首页在系统箭头周围显示蓝紫色柔光，移动时带有轻微拖尾，停下后拖尾在约 0.7 秒内消失。触摸操作、减少动态效果或强制颜色模式下不显示。
 - 浏览器测试覆盖光晕定位与淡化、按钮悬停、触屏菜单及 Spline 机器人转头方向。
