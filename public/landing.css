@@ -146,53 +146,20 @@ summary::-webkit-details-marker{display:none}
 .faq p{font-size:14px;padding:0 27px 20px 0}
 .faq p a{color:var(--blue)}
 
-/* 「开始使用」主按钮：双层箭头滑动、闲时柔光掠过，以及弹簧蓄力弹跳旋转 */
+/* 固定点击区域，悬停反馈仅作用于箭头、高光和阴影。 */
 .hero .button.cta{
-  overflow:hidden;isolation:isolate;transform-origin:50% 62%;
+  transform:none;
   -webkit-tap-highlight-color:transparent;
   --cta-sheen:rgb(255 255 255 / 30%);
-  /* 弹簧动效各阶段的投影：蓄力收紧、腾空拉远变柔、落地收紧、回弹后回到悬停态 */
-  --cta-shadow-load:inset 0 1px 1px #ffffff26,0 2px 5px #1c2a8a44,0 3px 10px -3px #2a3bd055;
-  --cta-shadow-air:inset 0 1px 1px #ffffff45,0 22px 32px -14px #1a2a8a59,0 18px 44px -12px #7085ff9e;
-  --cta-shadow-land:inset 0 1px 1px #ffffff26,0 1px 2px #1c2a8a4d,0 3px 9px -3px #2a3bd061;
-  --cta-shadow-settle:inset 0 1px 1px #ffffff26,0 4px 24px #5f73ff66;
 }
 .hero .button.cta:before{content:"";position:absolute;inset:0 auto 0 0;width:46%;background:linear-gradient(100deg,transparent 0%,var(--cta-sheen) 50%,transparent 100%);transform:translateX(-180%) skewX(-18deg);animation:cta-sheen 6s cubic-bezier(.5,0,.2,1) infinite;pointer-events:none}
 .hero .button.cta>.cta-label,.hero .button.cta>.cta-arrow{position:relative;z-index:1}
 .cta-arrow{display:inline-grid;place-items:center;width:19px;height:19px;overflow:hidden}
 .cta-arrow svg{grid-area:1/1;transition:transform .46s cubic-bezier(.22,.72,.28,1),opacity .28s ease}
 .cta-arrow svg:last-child{transform:translateX(-28px);opacity:0}
-.hero .button.cta:is(:hover,:focus-visible,.is-springing) .cta-arrow svg:first-child{transform:translateX(28px);opacity:0}
-.hero .button.cta:is(:hover,:focus-visible,.is-springing) .cta-arrow svg:last-child{transform:translateX(0);opacity:1}
+.hero .button.cta:is(:hover,:focus-visible) .cta-arrow svg:first-child{transform:translateX(28px);opacity:0}
+.hero .button.cta:is(:hover,:focus-visible) .cta-arrow svg:last-child{transform:translateX(0);opacity:1}
 @keyframes cta-sheen{0%,56%{transform:translateX(-180%) skewX(-18deg)}88%,100%{transform:translateX(340%) skewX(-18deg)}}
-/* 由脚本在鼠标移入时加 .is-springing 触发一次（弹起后光标会脱离原位，单靠 :hover 会被中断） */
-@media(prefers-reduced-motion:no-preference) and (min-width:761px){
-  .hero .button.cta.is-springing{animation:cta-spring-jump 1.25s linear both;will-change:transform,box-shadow}
-  .hero .button.cta:focus-visible{animation:cta-spring-jump 1.25s linear both}
-}
-@keyframes cta-spring-jump{
-  /* 蓄力：压扁变宽、略微后仰，像弹簧被压到底 */
-  0%{transform:translateY(0) scale(1,1) rotate(0deg);box-shadow:var(--cta-shadow-settle);animation-timing-function:cubic-bezier(.4,0,.3,1)}
-  7%{transform:translateY(1px) scale(.985,1.02) rotate(0deg);animation-timing-function:cubic-bezier(.32,0,.3,1)}
-  22%{transform:translateY(8px) scale(1.08,.79) rotate(-3.8deg);box-shadow:var(--cta-shadow-load);animation-timing-function:cubic-bezier(.45,0,.55,1)}
-  25%{transform:translateY(7px) scale(1.06,.82) rotate(-2.4deg);animation-timing-function:cubic-bezier(.45,0,.55,1)}
-  28%{transform:translateY(9px) scale(1.1,.77) rotate(-4.2deg);animation-timing-function:cubic-bezier(.45,0,.55,1)}
-  31%{transform:translateY(10px) scale(1.11,.76) rotate(-4.6deg);box-shadow:var(--cta-shadow-load);animation-timing-function:cubic-bezier(.08,.82,.2,1)}
-  /* 释放：拉长弹起，投影拉远变柔；腾空后略微收拢身体，一口气转满 360°（倒立横躺时正好在最高点） */
-  37%{transform:translateY(-10px) scale(.9,1.08) rotate(24deg);box-shadow:var(--cta-shadow-air);animation-timing-function:cubic-bezier(.2,.65,.35,1)}
-  42%{transform:translateY(-15px) scale(.78,.85) rotate(94deg);box-shadow:var(--cta-shadow-air);animation-timing-function:cubic-bezier(.25,.6,.4,1)}
-  48%{transform:translateY(-25px) scale(.74,.78) rotate(176deg);box-shadow:var(--cta-shadow-air);animation-timing-function:cubic-bezier(.3,.55,.45,1)}
-  54%{transform:translateY(-20px) scale(.76,.81) rotate(256deg);box-shadow:var(--cta-shadow-air);animation-timing-function:cubic-bezier(.35,.5,.55,1)}
-  60%{transform:translateY(-14px) scale(.85,.9) rotate(360deg);box-shadow:var(--cta-shadow-air);animation-timing-function:cubic-bezier(.45,0,.85,.5)}
-  /* 下落：重力加速，触地压扁，再经三次幅度递减的回弹归于悬停姿态 */
-  67%{transform:translateY(-7px) scale(.94,1.03) rotate(360deg);box-shadow:var(--cta-shadow-air);animation-timing-function:cubic-bezier(.55,0,.9,.5)}
-  73%{transform:translateY(1px) scale(1.09,.84) rotate(360deg);box-shadow:var(--cta-shadow-land);animation-timing-function:cubic-bezier(.2,.7,.4,1)}
-  79%{transform:translateY(-11px) scale(.97,1.05) rotate(360deg);box-shadow:var(--cta-shadow-air);animation-timing-function:cubic-bezier(.5,0,.85,.5)}
-  84%{transform:translateY(0) scale(1.06,.92) rotate(360deg);box-shadow:var(--cta-shadow-land);animation-timing-function:cubic-bezier(.2,.7,.4,1)}
-  89%{transform:translateY(-4px) scale(.99,1.02) rotate(360deg);box-shadow:var(--cta-shadow-air);animation-timing-function:cubic-bezier(.5,0,.85,.5)}
-  94%{transform:translateY(-1px) scale(1.012,.99) rotate(360deg);box-shadow:var(--cta-shadow-settle);animation-timing-function:cubic-bezier(.3,.6,.4,1)}
-  100%{transform:translateY(-2px) scale(1,1) rotate(360deg);box-shadow:var(--cta-shadow-settle)}
-}
 @media(max-width:1120px){
   .comparison{grid-template-columns:1.18fr 1fr}
   .usage,.quote-panel{padding:24px}

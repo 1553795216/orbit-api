@@ -24,6 +24,29 @@ const {once}=require('node:events')
     await p.screenshot({path:join(shots,name+'.png')})
     assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),p.viewportSize().width)
   }
+  // 鼠标停在下边缘时，按钮必须始终留在原位并可点击。
+  for(const width of [587,1440]){
+    const check=await browser.newPage({viewport:{width,height:725},reducedMotion:'no-preference'})
+    await check.goto(base)
+    const cta=check.locator('#heroCta')
+    await cta.waitFor()
+    await cta.evaluate(el=>Promise.all(el.closest('.intro').getAnimations().map(a=>a.finished)))
+    const box=await cta.boundingBox()
+    const x=box.x+box.width/2,y=box.y+box.height-1
+    await check.mouse.move(x,y)
+    assert(await cta.evaluate(async(el,{x,y,box})=>{
+      const start=performance.now()
+      do{
+        await new Promise(requestAnimationFrame)
+        const rect=el.getBoundingClientRect()
+        if(rect.y!==box.y||rect.x!==box.x||!el.contains(document.elementFromPoint(x,y)))return false
+      }while(performance.now()-start<1350)
+      return true
+    },{x,y,box}), 'Unstable CTA at width '+width)
+    await check.mouse.click(x,y)
+    await check.waitForURL(base+'/register',{timeout:3500})
+    await check.close()
+  }
   await page.goto(base)
   await page.waitForSelector('#spline[data-status=ready] canvas',{timeout:20000})
   assert.equal(await page.locator('.portrait img').count(),0)

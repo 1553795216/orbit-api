@@ -332,24 +332,6 @@ document.addEventListener('click',async e=>{
 document.addEventListener('change',e=>{
   if(e.target.matches('[data-appearance-select]'))OrbitTheme.choose(e.target.value)
 })
-// 「开始使用」弹簧动效：鼠标移入触发一次「蓄力压缩 → 弹起旋转 360° → 落下回弹衰减」。
-// 弹起时按钮会短暂离开光标，单靠 :hover 会被打断，所以由脚本添加 .is-springing，动画结束后再移除。
-function springCta(){
-  const cta=$('#heroCta')
-  if(!cta)return
-  let springing=false
-  cta.addEventListener('pointerenter',e=>{
-    if(e.pointerType!=='mouse'||springing)return
-    if(!matchMedia('(min-width: 761px)').matches||matchMedia('(prefers-reduced-motion: reduce)').matches)return
-    springing=true
-    cta.classList.add('is-springing')
-  })
-  cta.addEventListener('animationend',e=>{
-    if(e.animationName!=='cta-spring-jump')return
-    springing=false
-    cta.classList.remove('is-springing')
-  })
-}
 function orbitCursor(){
   const enabled=matchMedia('(any-pointer: fine) and (prefers-reduced-motion: no-preference) and (forced-colors: none)')
   const glow=document.createElement('span')
@@ -492,7 +474,6 @@ async function init(){
   OrbitTheme.onChange(syncAppearance)
   syncAppearance()
   if(path==='/'){
-    springCta()
     orbitCursor()
     enhanceLanding()
     scene()
