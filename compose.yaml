@@ -1,0 +1,39 @@
+services:
+  relay:
+    build: .
+    restart: unless-stopped
+    read_only: true
+    stop_grace_period: 195s
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    env_file: .env
+    environment:
+      TRUST_PROXY: "1"
+      PUBLIC_ORIGIN: https://${DOMAIN:?Provide DOMAIN in .env}
+    volumes:
+      - ledger:/app/data
+      - ./rates.json:/app/rates.json:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3180/healthz',{headers:{host:process.env.DOMAIN}},r=>process.exit(r.statusCode===200?0:1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+  edge:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN}
+    depends_on:
+      relay:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - caddy-config:/config
+volumes:
+  ledger:
+  certificates:
+  caddy-config:

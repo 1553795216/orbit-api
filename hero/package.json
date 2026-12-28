@@ -1,0 +1,14 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@splinetool/react-spline": "4.2.0",
+    "@splinetool/runtime": "2.0.259",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {"esbuild":"0.28.2"}
+}

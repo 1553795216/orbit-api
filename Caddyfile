@@ -1,0 +1,14 @@
+{$DOMAIN} {
+    encode zstd gzip
+    header {
+        Strict-Transport-Security "max-age=15552000"
+        -Server
+    }
+    request_body {
+        max_size 512KB
+    }
+    reverse_proxy relay:3180 {
+        header_up X-Real-IP {remote_host}
+        flush_interval -1
+    }
+}
