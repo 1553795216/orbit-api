@@ -1,6 +1,6 @@
 export function securityUI({api,esc,btn,table,tr,badge,time,popup,passField,toast,state}){
   let options
-  const names={password:'密码',register:'注册',code:'邮箱验证码',mfa:'双重验证','password+mfa':'密码 + 双重验证','code+mfa':'验证码 + 双重验证'}
+  const names={setup:'初始化',password:'密码',register:'注册',code:'邮箱验证码',mfa:'双重验证','password+mfa':'密码 + 双重验证','code+mfa':'验证码 + 双重验证'}
   function events(rows,admin=false){
     return `<section class="card list"><div class="flex"><h2>登录记录</h2><small>最近 ${admin?100:10} 条</small></div>
       ${table(['时间',...(admin?['账户']:[]),'登录方式','来源 IP','结果'],rows.map(x=>tr([
@@ -20,6 +20,14 @@ export function securityUI({api,esc,btn,table,tr,badge,time,popup,passField,toas
   function identity(){
     const {policy:p,events:rows,provider}=options
     const choice=(key,label,v,items)=>`<label>${label}<select name="${key}">${items.map(([k,t])=>`<option value="${esc(k)}" ${k===v?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`
+    if(!provider)return `<div class="title"><h1>注册与安全</h1><p>账户名登录 · 新用户申请由管理员审核。</p></div>
+      <section class="card settings"><h2>注册策略</h2>
+      <form id="identity-policy">
+        ${choice('registration','公开注册',p.registration,[[true,'开放注册'],[false,'关闭注册']])}
+        <p>管理员联系邮箱<b>${esc(options.contact||'未填写')}</b></p>
+        <small>未启用邮件服务，联系邮箱不用于登录或密码重置。</small>
+        <div class="err" role="alert"></div><button class="primary">保存策略</button>
+      </form></section>`
     return `<div class="title"><h1>注册与安全</h1><p>管理新用户准入规则，查看发信配置和登录记录。</p></div>
       <div class="security-grid"><section class="card settings"><h2>注册策略</h2>
       <form id="identity-policy">

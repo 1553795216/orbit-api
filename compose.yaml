@@ -1,23 +1,57 @@
 services:
   relay:
     build: .
+    image: ${ORBIT_GO_IMAGE:-orbit-api:go-local}
     restart: unless-stopped
     read_only: true
     stop_grace_period: 220s
     security_opt: ["no-new-privileges:true"]
     cap_drop: ["ALL"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -T 3 --header=\"Host: $$DOMAIN\" -O - http://127.0.0.1:3180/healthz | grep -q 'true'"]
+      interval: 10s
+      timeout: 5s
+      retries: 4
     env_file: .env
     environment:
       TRUST_PROXY: "1"
-      PUBLIC_ORIGIN: https://${DOMAIN:?Provide DOMAIN in .env}
+      PUBLIC_ORIGIN: https://${DOMAIN:?Provide DOMAIN}
+      DATABASE_URL: postgresql://orbit:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/orbit
+      REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD}@redis:6379/0
     volumes:
-      - ledger:/app/data
       - ./rates.json:/app/rates.json:ro
+      # Detect an unmigrated legacy ledger before creating a new administrator.
+      - ledger:/app/data:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: orbit
+      POSTGRES_USER: orbit
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3180/healthz',{headers:{host:process.env.DOMAIN}},r=>process.exit(r.statusCode===200?0:1))"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
+      test: ["CMD-SHELL", "pg_isready -U orbit -d orbit"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+    command: ["sh", "-ec", "exec redis-server --requirepass \"$$REDISCLI_AUTH\" --save '' --appendonly no"]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
   edge:
     image: caddy:2-alpine
     restart: unless-stopped
@@ -37,3 +71,4 @@ volumes:
   ledger:
   certificates:
   caddy-config:
+  pgdata:

@@ -153,7 +153,10 @@ func (s *server) mutate(d db, me identity, action string, b Object) Object {
 		d.audit(me.uid, event, b["id"])
 	case "customer", "invite":
 		if action == "customer" {
-			uid = d.count("INSERT INTO accounts(name) VALUES($1) RETURNING id", label(b["name"], 40))
+			name := label(b["name"], 40)
+			d.exec("SELECT pg_advisory_xact_lock(728320171)")
+			require(d.one("SELECT id FROM accounts WHERE lower(name)=lower($1) UNION ALL SELECT id FROM applications WHERE lower(name)=lower($1)", name) == nil, 409, "账户名已被使用或正在申请")
+			uid = d.count("INSERT INTO accounts(name) VALUES($1) RETURNING id", name)
 		}
 		token := secret()
 		require(d.exec("UPDATE accounts SET invite=$1,expiry=$2 WHERE id=$3 AND admin=0 AND email IS NULL AND totp_secret IS NULL", hash(token), now()+day, uid) == 1, 400, "已验证账户请使用邮箱找回密码")
@@ -185,7 +188,7 @@ func (s *server) mutate(d db, me identity, action string, b Object) Object {
 		require(u.valid(), 400, "核对数量无效")
 		settle(d, label(b["id"], 40), "resolved", u, "", attempt{}, me.uid, label(b["ref"], 80))
 	default:
-		return s.configure(d, me.uid, action, b)
+		return s.configure(d, me, action, b)
 	}
 	return ok
 }

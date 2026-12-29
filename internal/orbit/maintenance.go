@@ -93,7 +93,7 @@ func (s *server) lowBalanceMail(ctx context.Context) {
 	for rows.Next() {
 		var to string
 		if rows.Scan(&to) == nil {
-			s.Email.notify(to, "账户可用余额已达到提醒线，请登录控制台核对用量及余额。")
+			s.notify(to, "账户可用余额已达到提醒线，请登录控制台核对用量及余额。")
 		}
 	}
 }

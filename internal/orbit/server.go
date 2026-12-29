@@ -31,6 +31,7 @@ type server struct {
 	redis                    *redis.Client
 	client                   *http.Client
 	active, waiting, hashing atomic.Int64
+	siteName                 atomic.Pointer[string]
 	statusMu                 sync.Mutex
 	snapshot                 Object
 }
@@ -111,6 +112,36 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		send(w, code, Object{"ok": ok})
 		return
 	}
+	if s.Replica && s.siteName.Load() == nil {
+		must(s.loadSite(ctx))
+	}
+	pending := s.siteName.Load() == nil
+	setupAction := !s.Replica && (path == "/api/setup" || path == "/api/setup-email")
+	if pending {
+		if !s.Replica && r.Method == http.MethodGet {
+			switch path {
+			case "/api/setup/status":
+				t, cancel := context.WithTimeout(ctx, 3*time.Second)
+				defer cancel()
+				send(w, 200, Object{"postgres": s.pool.Ping(t) == nil, "redis": s.redis.Ping(t).Err() == nil, "emailAuth": s.Email != nil})
+				return
+			case "/setup", "/setup.css", "/setup.js", "/mark.svg":
+				require(static(w, r), 404, "页面不存在")
+				return
+			}
+			if !strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/v1/") {
+				http.Redirect(w, r, "/setup", http.StatusSeeOther)
+				return
+			}
+		}
+		require(setupAction, 503, "平台尚未完成初始化")
+	} else {
+		if !s.Replica && r.URL.Path == "/setup" && r.Method == http.MethodGet {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+		require(!setupAction && path != "/api/setup/status", 404, "接口不存在")
+	}
 	if !s.Replica && r.Method == "GET" && static(w, r) {
 		return
 	}
@@ -130,7 +161,8 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		switch path {
 		case "/api/email-send":
 			bucket, limit = "mail:", 10
-		case "/api/login", "/api/apply", "/api/activate", "/api/password", "/api/email-bind", "/api/password-reset", "/api/mfa", "/api/mfa-start", "/api/mfa-disable":
+		case "/api/staff-create", "/api/staff-edit", "/api/staff-reset", "/api/staff-access",
+			"/api/setup", "/api/setup-email", "/api/login", "/api/apply", "/api/activate", "/api/password", "/api/email-bind", "/api/password-reset", "/api/mfa", "/api/mfa-start", "/api/mfa-disable":
 			bucket, limit = "auth:", 12
 			n := s.hashing.Add(1)
 			defer s.hashing.Add(-1)
@@ -143,6 +175,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		data, e := io.ReadAll(io.LimitReader(r.Body, size+1))
 		require(e == nil && int64(len(data)) <= size, 413, "请求内容过大")
 		body = decode(data)
+	}
+	if setupAction {
+		send(w, 200, s.setup(w, r, body, ip))
+		return
 	}
 	if api {
 		send(w, 200, s.console(w, r, path[5:], body, ip))
@@ -164,6 +200,10 @@ func static(w http.ResponseWriter, r *http.Request) bool {
 	switch path {
 	case "/", "/models", "/pricing", "/playground", "/docs", "/login", "/register":
 		name = "portal.html"
+	case "/setup":
+		name = "setup.html"
+	case "/setup.html":
+		return false
 	case "/console", "/admin":
 		name = "index.html"
 	default:
@@ -214,7 +254,7 @@ func Run(parent context.Context) error {
 			return e
 		}
 		if c.Email != nil {
-			if c.Email.preview {
+			if c.Email.testMailbox {
 				if env("HOST", "127.0.0.1") != "127.0.0.1" || c.Host != "127.0.0.1:"+env("PORT", "3180") {
 					return errors.New("测试邮箱仅限本机")
 				}
@@ -273,6 +313,12 @@ func Run(parent context.Context) error {
 	tr.MaxIdleConns = 1024
 	tr.MaxIdleConnsPerHost = 512
 	s := &server{config: c, pool: pool, redis: cache, client: &http.Client{Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	if e = s.loadSite(ctx); e != nil {
+		return errors.New("无法读取安装状态")
+	}
+	if !s.Replica && s.siteName.Load() == nil {
+		log.Print("平台等待初始化，请在主节点执行 orbit setup-token 并访问 /setup")
+	}
 	defer tr.CloseIdleConnections()
 	srv := http.Server{Addr: net.JoinHostPort(env("HOST", "127.0.0.1"), env("PORT", "3180")), Handler: s, ReadHeaderTimeout: 15 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 90 * time.Second, WriteTimeout: 210 * time.Second}
 	listener, e := net.Listen("tcp", srv.Addr)

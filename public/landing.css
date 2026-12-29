@@ -8,7 +8,6 @@
   --health-text:#a6adc4;--health-strong:#e3e9ff;
   --uptime-bg:#333849;--uptime-mixed:#ebbe69;--uptime-failed:#ff8696;
   --status-text:#969fb6;--service-ok:#69dfc6;--service-off:#ff9eac;
-  --demo-text:#ffd890;--demo-bg:#f3ab2a14;--demo-border:#e2b26133;
   --status-btn:#a2b4d9;--status-help:#9ca4bb;
   --calc-label:#c6cbe0;--calc-small:#9da6c3;--calc-input-bg:#070912;--calc-input-border:#292e42;
   --presets:#989eb4;--presets-btn:#adbfff;--presets-bg:#8195ff11;--presets-border:#8f9eff24;--presets-hover-bg:#8e9aff28;
@@ -28,7 +27,6 @@
   --health-text:#5f6a84;--health-strong:#18203a;
   --uptime-bg:#dfe4f0;--uptime-mixed:#e0a63c;--uptime-failed:#ef6a80;
   --status-text:#5f6880;--service-ok:#0d8b71;--service-off:#c7374d;
-  --demo-text:#8a5a08;--demo-bg:#f3ab2a1c;--demo-border:#d99a2e55;
   --status-btn:#44557f;--status-help:#5f6880;
   --calc-label:#3c4359;--calc-small:#5f6880;--calc-input-bg:#fff;--calc-input-border:#d3daeb;
   --presets:#5f6880;--presets-btn:#2b52cc;--presets-bg:#4a63ee12;--presets-border:#4a63ee24;--presets-hover-bg:#4a63ee1f;
@@ -88,7 +86,6 @@ header nav{gap:clamp(18px,2.3vw,40px)}
 .status-info #serviceState:before{content:"";background:currentColor;height:7px;width:7px;border-radius:50%;box-shadow:0 0 9px currentColor}
 #serviceState[data-state=available]{color:var(--service-ok)}
 #serviceState[data-state=offline]{color:var(--service-off)}
-.demo-tag{color:var(--demo-text);background:var(--demo-bg);border:1px solid var(--demo-border);padding:1px 7px;border-radius:6px;font-size:12px}
 .status-info button{color:var(--status-btn);padding:4px}
 .status-info button:hover{color:var(--hover-ink)}
 .status-info button:disabled svg{animation:spin 1s linear infinite}

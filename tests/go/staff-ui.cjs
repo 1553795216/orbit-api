@@ -1,0 +1,93 @@
+const {chromium}=require('playwright')
+const assert=require('node:assert/strict')
+module.exports=async function staffUI(base,owner,operator,current){
+  const browser=await chromium.launch({channel:'chrome',headless:true})
+  try{
+    const p=await browser.newPage({viewport:{width:1440,height:1100}})
+    const errors=[]
+    p.on('pageerror',e=>errors.push(e.message))
+    p.setDefaultTimeout(5500)
+    let session=owner
+    await p.route('**/*',route=>{
+      if(new URL(route.request().url()).origin!==base)return route.abort()
+      return route.fetch({headers:{...route.request().headers(),cookie:session,origin:base.replace('http:','https:'),'x-real-ip':'10.12.0.1'}}).then(response=>route.fulfill({response}))
+    })
+    const click=(text,area=p)=>area.getByRole('button',{name:text,exact:true}).first().click()
+    const submit=async()=>{
+      await p.fill('#modal input[name=current]',current)
+      await p.click('#modal form button[type=submit], #modal form button:not([type])')
+      await p.waitForSelector('dialog[open]',{state:'hidden'})
+    }
+    await p.goto(base+'/admin#staff')
+    await p.waitForSelector('main h1')
+    assert.equal(await p.innerText('main h1'),'管理员管理')
+    assert.equal(await p.locator('nav a[href="#staff"]').count(),1)
+    const shot=async name=>{
+      if(!process.env.ORBIT_SHOTS)return
+      await p.locator('#notice.show').waitFor({state:'detached'})
+      await p.screenshot({path:process.env.ORBIT_SHOTS+'/'+name+'.png',fullPage:true,animations:'disabled'})
+    }
+    await click('新增管理员')
+    await shot('staff-create')
+    assert.equal(await p.locator('#staff-create [name=role]:checked').inputValue(),'admin')
+    await p.fill('#staff-create [name=name]','ops-east')
+    await p.fill('#staff-create [name=pass]','test-pass-3210')
+    await p.fill('#staff-create [name=confirm]','test-pass-3211')
+    await p.fill('#staff-create [name=current]',current)
+    await p.click('#staff-create .primary')
+    await p.locator('#staff-create .err').getByText(/不一致/).waitFor()
+    await p.fill('#staff-create [name=confirm]','test-pass-3210')
+    await submit()
+    const row=p.locator('.records tbody tr').filter({hasText:'ops-east'})
+    await row.waitFor()
+    await shot('staff')
+    await click('编辑',row)
+    await p.fill('#staff-edit [name=name]','ops-west')
+    await submit()
+    const edited=p.locator('.records tbody tr').filter({hasText:'ops-west'})
+    await edited.waitFor()
+    await click('重置密码',edited)
+    await p.fill('#staff-reset [name=pass]','test-pass-3210-new')
+    await p.fill('#staff-reset [name=confirm]','test-pass-3210-new')
+    await submit()
+    await click('停用',edited)
+    await submit()
+    await edited.getByRole('button',{name:'启用',exact:true}).waitFor()
+    await p.setViewportSize({width:390,height:844})
+    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),390)
+    await shot('staff-mobile')
+    await click('启用',edited)
+    await submit()
+    await edited.getByRole('button',{name:'停用',exact:true}).waitFor()
+    await click('编辑',edited)
+    await p.check('#staff-edit input[value=superadmin]')
+    await submit()
+    await edited.getByText('超级管理员',{exact:true}).waitFor()
+    await click('编辑',edited)
+    await p.check('#staff-edit input[value=admin]')
+    await submit()
+    await edited.getByText('管理员',{exact:true}).waitFor()
+    await p.setViewportSize({width:1440,height:1100})
+    session=operator
+    await p.goto(base+'/admin?limited#staff')
+    await p.waitForSelector('main h1')
+    assert.equal(await p.innerText('main h1'),'运营概览')
+    const restricted=/基础成本|上游成本|采购成本|成本核对|实际成本|毛利|管理员管理|注册与安全|资金明细|成本对账|操作记录/
+    assert.doesNotMatch(await p.innerText('body'),restricted)
+    for(const [page,button] of [['ops','调整渠道'],['customers','定价与权限'],['prices','调整定价'],['history','详情'],['risk','设置规则']]){
+      await p.click('nav a[href="#'+page+'"]')
+      await p.locator('.page-'+page).waitFor()
+      if(page==='customers')assert.equal(await p.locator('[data-a=credit]').count(),0)
+      await click(button)
+      await p.waitForSelector('dialog[open]')
+      assert.doesNotMatch(await p.innerText('body'),restricted)
+      assert.equal(await p.locator('#modal [name=factor],#modal [name=budget],#modal [name*=cost]').count(),0)
+      if(page==='prices'||page==='ops'){
+        await p.click('dialog form .primary')
+        await p.waitForSelector('dialog[open]',{state:'hidden'})
+      }else await p.click('[data-a=close]')
+    }
+    assert.deepEqual(errors,[])
+    console.log('PASS staff desktop and mobile management, limited navigation and daily operations')
+  }finally{await browser.close()}
+}

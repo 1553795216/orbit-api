@@ -28,7 +28,7 @@ func (s *server) challenge(d db, a Object, method, sid string) Object {
 	ticket := mfaTicket{UID: a["id"].(int64), Marker: s.marker(a), Method: method, Session: sid}
 	result := Object{"challenge": token}
 	if a["totp_secret"] == nil {
-		key, e := totp.Generate(totp.GenerateOpts{Issuer: "良策 API", AccountName: str(a["name"])})
+		key, e := totp.Generate(totp.GenerateOpts{Issuer: s.platformName(), AccountName: str(a["name"])})
 		must(e)
 		img, e := key.Image(220, 220)
 		must(e)

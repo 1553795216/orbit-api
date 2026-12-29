@@ -63,6 +63,36 @@ module.exports=async function adminUI(base,admin,customer){
   assert.match(await p.locator('#filters [name=kid]').textContent(),/legacy/)
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),390)
   assert.doesNotMatch(await p.innerText('body'),/成本核对|上游成本/)
+  // The VIP group only permits one model. Its 70% price is based on the
+  // administrator's [1, 2, 3] override, not the public reference catalog.
+  await p.setViewportSize({width:1350,height:960})
+  const allowed='deepseek-v4.1-flash'
+  for(const path of ['/pricing','/pricing?model=hy4','/','/pricing?model='+allowed]){
+   await p.goto(base+path)
+   await p.waitForSelector('#choose',{state:'attached'})
+   assert.equal(await p.inputValue('#choose'),allowed,path)
+   assert.equal(await p.innerText('#estimate'),'¥1.365',path)
+   assert.doesNotMatch(await p.innerText('body'),/5\s*折|五折/)
+   assert.equal(await p.locator('#compare [role=status]').count(),path==='/pricing?model=hy4'?1:0)
+  }
+  assert.deepEqual(await p.locator('#choose option').evaluateAll(opts=>opts.map(o=>o.value)),[allowed])
+  await p.fill('#v1','1000000')
+  await p.click('[data-period=peak]')
+  assert.equal(await p.innerText('#estimate'),'¥0.805')
+  await p.goto(base+'/models')
+  await p.waitForSelector('.offer')
+  assert.doesNotMatch(await p.innerText('body'),/5\s*折|五折/)
+  assert.match(await p.innerText('[data-model="'+allowed+'"]'),/¥2\.00/)
+  assert.equal(await p.locator('a[href="/pricing?model=hy4"]').count(),0)
+  // A group's last model can be removed from the deployment's rate file.
+  await p.route(base+'/api/catalog',async route=>{
+   const response=await route.fetch({headers:{...route.request().headers(),cookie:customer,origin:base.replace('http:','https:')}})
+   await route.fulfill({response,json:{...await response.json(),personal:{}}})
+  },{times:1})
+  await p.goto(base+'/pricing')
+  await p.waitForSelector('#compare')
+  assert.match(await p.innerText('#compare'),/暂无可试算/)
+  assert.equal(await p.locator('#estimate').count(),0)
   assert.deepEqual(errors,[])
   console.log('PASS Go admin and customer screens including pagination and search with 5000 extra customers')
  }finally{await browser.close()}

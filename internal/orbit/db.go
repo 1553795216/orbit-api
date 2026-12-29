@@ -102,7 +102,7 @@ func initialize(ctx context.Context, pool *pgxpool.Pool, c config) (*pgx.Conn, e
 		}
 		// Invalidate pre-MFA sessions once and never silently downgrade an enabled database.
 		if c.Email != nil {
-			tag, err := tx.Exec(ctx, "INSERT INTO identity_policy(fingerprint) VALUES($1) ON CONFLICT DO NOTHING", c.Email.mac("orbit:auth:v1"))
+			tag, err := tx.Exec(ctx, "UPDATE identity_policy SET fingerprint=$1 WHERE fingerprint=''", c.Email.mac("orbit:auth:v1"))
 			if err != nil {
 				return nil, err
 			}
@@ -119,21 +119,8 @@ func initialize(ctx context.Context, pool *pgxpool.Pool, c config) (*pgx.Conn, e
 		if keyCheck != "" && (c.Email == nil || keyCheck != c.Email.mac("orbit:auth:v1")) {
 			return nil, errAuthKey
 		}
-		var existing bool
-		if e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM accounts WHERE admin=1)").Scan(&existing); e != nil {
+		if e = bootstrap(ctx, tx); e != nil {
 			return nil, e
-		}
-		if !existing {
-			if _, err := os.Stat("data/relay.sqlite"); !os.IsNotExist(err) {
-				return nil, errors.New("请先导入 SQLite 账本")
-			}
-			p, e := password(os.Getenv("ADMIN_PASSWORD"), secret())
-			if e != nil {
-				return nil, e
-			}
-			if _, e = tx.Exec(ctx, "INSERT INTO accounts(name,admin,pass) VALUES('admin',1,$1)", p); e != nil {
-				return nil, e
-			}
 		}
 		for i, id := range c.IDs {
 			if _, e = tx.Exec(ctx, "INSERT INTO channels(id,name,priority,low) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING", id, c.Channels[id].Name, (i+1)*10, 100000000000); e != nil {
@@ -154,7 +141,7 @@ func initialize(ctx context.Context, pool *pgxpool.Pool, c config) (*pgx.Conn, e
 			}
 		}
 	}
-	if !lock("SELECT to_regclass('route_rules') IS NOT NULL AND EXISTS(SELECT 1 FROM accounts WHERE admin=1)") {
+	if !lock("SELECT to_regclass('route_rules') IS NOT NULL AND EXISTS(SELECT 1 FROM installation)") {
 		return nil, errors.New("请先启动 Go 主节点")
 	}
 	ready = true

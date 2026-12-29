@@ -62,12 +62,12 @@ func (s sesSender) send(ctx context.Context, m message) error {
 }
 
 type emailService struct {
-	key     []byte
-	sender  sender
-	queue   chan message
-	info    Object
-	notices bool
-	preview bool
+	key         []byte
+	sender      sender
+	queue       chan message
+	info        Object
+	notices     bool
+	testMailbox bool
 }
 
 var configureEmail = configureSES
@@ -142,9 +142,10 @@ func (m *emailService) enqueue(msg message) {
 		log.Print("mail queue full")
 	}
 }
-func (m *emailService) notify(to, text string) {
+func (s *server) notify(to, text string) {
+	m := s.Email
 	if m != nil && m.notices && to != "" {
-		m.enqueue(message{to, "notice", "良策 API 账户通知", Object{"message": text}})
+		m.enqueue(message{to, "notice", s.platformName() + " 账户通知", Object{"message": text}})
 	}
 }
 
@@ -212,8 +213,7 @@ func (s *server) sendCode(d db, me identity, b Object) Object {
 	if purpose == "register" {
 		allowRegistration(d, to)
 	}
-	prefix := s.Scope + "mail:" + s.Email.mac(to)
-	require(s.eval(d.ctx, mailBudget, []string{prefix + ":cool", prefix + ":day"}) == 1, 429, "发送过于频繁，请稍后再试")
+	s.mailQuota(d.ctx, to)
 	a := d.one("SELECT id,active,admin,pass FROM accounts WHERE email=$1", to)
 	ok := Object{"ok": true}
 	binding := ""
@@ -226,11 +226,19 @@ func (s *server) sendCode(d db, me identity, b Object) Object {
 			binding = str(me.uid)
 		}
 	default:
-		if a == nil || a["active"] != int64(1) || purpose == "login" && a["admin"] == int64(1) {
+		if a == nil || a["active"] != int64(1) || purpose == "login" && a["admin"] != int64(0) {
 			return ok
 		}
 		binding = str(a["pass"])
 	}
+	s.deliverCode(d.ctx, to, purpose, binding, text)
+	return ok
+}
+func (s *server) mailQuota(ctx context.Context, to string) {
+	prefix := s.Scope + "mail:" + s.Email.mac(to)
+	require(s.eval(ctx, mailBudget, []string{prefix + ":cool", prefix + ":day"}) == 1, 429, "发送过于频繁，请稍后再试")
+}
+func (s *server) deliverCode(ctx context.Context, to, purpose, binding, text string) {
 	key := s.codeKey(purpose, to, binding)
 	var token string
 	var msg message
@@ -239,14 +247,13 @@ func (s *server) sendCode(d db, me identity, b Object) Object {
 		ttl = 900
 		token = secret()
 		url := s.Origin + "/login#reset=" + base64.RawURLEncoding.EncodeToString([]byte(to)) + "." + token
-		msg = message{to, "reset", "良策 API 密码重置", Object{"url": url, "minutes": "15"}}
+		msg = message{to, "reset", s.platformName() + " 密码重置", Object{"url": url, "minutes": "15"}}
 	} else {
 		n, e := rand.Int(rand.Reader, big.NewInt(1000000))
 		must(e)
 		token = fmt.Sprintf("%06d", n)
-		msg = message{to, "code", "良策 API " + text + "验证码", Object{"code": token, "purpose": text, "minutes": "5"}}
+		msg = message{to, "code", s.platformName() + " " + text + "验证码", Object{"code": token, "purpose": text, "minutes": "5"}}
 	}
-	s.eval(d.ctx, issueCode, []string{key, key + ":fails"}, s.Email.mac(key+":"+token), ttl)
+	s.eval(ctx, issueCode, []string{key, key + ":fails"}, s.Email.mac(key+":"+token), ttl)
 	s.Email.enqueue(msg)
-	return ok
 }

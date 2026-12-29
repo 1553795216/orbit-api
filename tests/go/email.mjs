@@ -6,34 +6,33 @@ import {once} from 'node:events'
 import {createServer} from 'node:http'
 import {createServer as https} from 'node:https'
 import {setTimeout as delay} from 'node:timers/promises'
-import {createHmac,randomBytes} from 'node:crypto'
+import {createHmac} from 'node:crypto'
 import pg from 'pg'
-import {password} from '../../store.mjs'
-import {openPostgres} from '../../postgres.mjs'
+import {password} from './fixtures.mjs'
 import Redis from 'ioredis'
-const dir=process.argv[2],box=dir+'/mail',preview=process.env.LOCAL_PREVIEW==='1'
+const dir=process.argv[2],box=dir+'/mail'
 mkdirSync(box)
-const pass=preview?randomBytes(16).toString('hex'):'local-test-only-1234'
+const pass='local-test-only-1234'
 const db=new pg.Client({connectionString:process.env.DATABASE_URL})
 await db.connect()
 assert.equal((await db.query("SELECT to_regclass('accounts') a")).rows[0].a,null)
 await db.query(readFileSync('postgres.sql','utf8'))
 await db.query("INSERT INTO accounts(name,admin,pass) VALUES('admin',1,$1),('member',0,$1)",[await password(pass)])
 const upstream=https({cert:readFileSync(dir+'/cert.pem'),key:readFileSync(dir+'/key.pem')},(req,res)=>{
- res.writeHead(429);res.end('local demo')
+ res.writeHead(429);res.end('rate limited')
 })
 upstream.listen(0,'127.0.0.1')
 await once(upstream,'listening')
 const probe=createServer().listen(0,'127.0.0.1')
 await once(probe,'listening')
-const port=preview?'3181':String(probe.address().port)
+const port=String(probe.address().port)
 probe.close()
 const base='http://127.0.0.1:'+port
-const child=spawn(dir+'/preview',[],{stdio:'inherit',env:{
+const child=spawn(dir+'/mailtest',[],{stdio:'inherit',env:{
   DATABASE_URL:process.env.DATABASE_URL,REDIS_URL:process.env.REDIS_URL,PORT:port,ORBIT_TEST_MAIL:box,
   PUBLIC_ORIGIN:'https://127.0.0.1:'+port,UPSTREAM_CA_FILE:dir+'/cert.pem',
   RATES_FILE:'rates.example.json',UPSTREAM_URL:'https://127.0.0.1:'+upstream.address().port+'/chat',
-  DEEPSEEK_API_KEY:'test-only',TRUST_PROXY:preview?'0':'1'
+  DEEPSEEK_API_KEY:'test-only',TRUST_PROXY:'1'
 }})
 const cache=new Redis(process.env.REDIS_URL)
 const messages=()=>readdirSync(box).filter(f=>f.endsWith('.json')).map(f=>JSON.parse(readFileSync(box+'/'+f)))
@@ -61,7 +60,6 @@ function factor(secret){
  return String((mac.readUInt32BE(pos)&0x7fffffff)%1000000).padStart(6,'0')
 }
 async function tests(){
- assert.throws(()=>openPostgres(process.env.DATABASE_URL),/双重验证/)
  const email='first@example.org'
  const send=(email,purpose='register',cookie='')=>api('email-send',{email,purpose},cookie)
  await api('apply',{name:'old',pass,purpose:'bypass'},'',400)
@@ -145,31 +143,30 @@ async function tests(){
  await api('login',{email,pass},'',401)
  assert.ok((await api('login',{email,pass:pass+'-new'})).cookie)
  assert.ok((await api('identity-options',{},admin)).events.length>5)
+ const staffEmail='operations@example.org'
+ const created=await api('staff-create',{name:'op-user',role:'admin',current:pass,pass},admin)
+ const staff=(await api('login',{name:'op-user',pass})).cookie
+ await send(staffEmail,'bind',staff)
+ await api('email-bind',{email:staffEmail,pass,code:(await mail(staffEmail)).code},staff)
+ await api('login',{name:'op-user',pass},'',401)
+ const bound=(await api('login',{email:staffEmail,pass})).cookie
+ await api('identity-policy',{registration:false},bound,403)
+ await api('staff-reset',{id:created.id,current:pass,pass:pass+'2'},admin)
+ assert.ok(!(await api('state',{},bound)).me)
+ assert.equal((await api('state',{},(await api('login',{email:staffEmail,pass:pass+'2'})).cookie)).me.role,'admin')
  const locks=await cache.keys('orbit:*:mail:*:day')
  assert.ok(locks.length)
  for(const key of locks)assert.ok((await cache.ttl(key))>0)
  console.log('PASS email registration, review, binding, code separation/lockout, concurrent single use, reset, admin MFA and recovery')
  if(process.env.UI)await (await import('./email-ui.cjs')).default(base,pass,mail,factor,unlock)
 }
-let inbox
 try{
  for(let i=0;i<100;i++){
   if(child.exitCode!=null)throw Error('Go startup failed')
   if(await fetch(base+'/healthz').then(r=>r.ok).catch(()=>false))break
   await delay(100)
  }
- assert.ok((await api('auth-config')).preview)
- if(preview){
-  const path='/'+randomBytes(18).toString('hex')
-  inbox=createServer((req,res)=>{
-   if(req.headers.host!=='127.0.0.1:3182'||req.url!==path){res.writeHead(404);res.end();return}
-   res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'})
-   res.end('良策 API 本机测试邮件 · 刷新查看 · 仅使用虚构邮箱\n\n仅限本次演示，原账户登录名 admin，初始密码 '+pass+'\n\n'+messages().map(m=>[m.To,m.Subject,...Object.values(m.Variables)].join('   ')).join('\n\n'))
-  }).listen(3182,'127.0.0.1')
-  await once(inbox,'listening')
-  console.log(base+'/register','http://127.0.0.1:3182'+path)
-  await Promise.race([once(child,'exit'),once(process,'SIGINT'),once(process,'SIGTERM')])
- }else await tests()
+ await tests()
 }finally{
- inbox?.close();child.kill();cache.disconnect();await db.end();upstream.close()
+ child.kill();cache.disconnect();await db.end();upstream.close()
 }

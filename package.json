@@ -1,1 +1,12 @@
-{"name":"orbit-api","private":true,"type":"module","scripts":{"test":"node --test --test-timeout=12000 test.mjs"},"dependencies":{"ioredis":"^5.11.1","pg":"^8.23.1"}}
+{
+  "name": "orbit-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "sh tests/go/run.sh"
+  },
+  "devDependencies": {
+    "ioredis": "^5.11.1",
+    "pg": "^8.23.1"
+  }
+}

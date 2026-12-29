@@ -13,7 +13,8 @@ let site,ids,model,period,lang='cURL',timer,paintStatus,hotOnly=false
 let modelView=(()=>{try{return localStorage.getItem('orbit.modelView')==='detailed'?'detailed':'compact'}catch{return 'compact'}})()
 const links={'/':'首页','/models':'模型广场','/pricing':'价格','/playground':'在线调试','/docs':'开发文档','/#status':'服务状态'}
 const OFFICIAL='https://www.liangce.ai/'
-const brand='<a href="/" class="wordmark" aria-label="良策 API"><i class="brand-mark" aria-hidden="true"></i><strong>良策 API</strong></a>'
+const brand=()=>`<a href="/" class="wordmark" aria-label="${E(site.siteName)}"><i class="brand-mark" aria-hidden="true"></i><strong>${E(site.siteName)}</strong></a>`
+const applyLink=()=>site.registration===false?'请联系管理员开通账户。':'<a href="/register">申请账户</a>，开通后'
 const button=(href,text,type='solid')=>`<a class="button ${type}" href="${href}">${text}</a>`
 const copy=text=>`<button class="copy" data-copy="${E(text)}" aria-label="复制">${icon('Copy',16)}</button>`
 const byId=new Map(catalog.map(o=>[o.id,o]))
@@ -25,9 +26,9 @@ const catalogMeta=id=>{const m=byId.get(id),v=m&&vendors[m.vendor];return v?{ven
 const fmt=n=>'¥'+Number(n).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:9})
 const rates=(id,p=period)=>site.models[id][p]
 // 模型下拉按厂商分组，附带厂商图标与模型 ID 提示；原生 select 结构供自定义下拉渲染与表单提交共用。
-const pick=(active=model)=>{
+const pick=(active=model,choices=ids)=>{
   const buckets=new Map(Object.keys(vendors).map(v=>[v,[]]))
-  for(const id of ids){
+  for(const id of choices){
     const meta=catalogMeta(id),key=buckets.has(meta.vendor)?meta.vendor:'other'
     if(!buckets.has(key))buckets.set(key,[])
     buckets.get(key).push(id)
@@ -70,16 +71,16 @@ function syncAppearance(){
   if(select&&select.value!==pref)select.value=pref
 }
 function header(){
-  return `<header><div class="shell row">${brand}<nav id="nav">${Object.entries(links).map(([url,name])=>`<a class="${path===url?'current':''}" href="${url}">${name}</a>`).join('')}</nav>
+  return `<header><div class="shell row">${brand()}<nav id="nav">${Object.entries(links).map(([url,name])=>`<a class="${path===url?'current':''}" href="${url}">${name}</a>`).join('')}</nav>
   <div class="actions">${themeSwitch()}${site.role?'':'<a class="login" href="/login">登录</a>'}
   ${button(site.role?'/'+site.role:'/login', (site.role==='admin'?'管理后台':'控制台')+icon('ArrowUpRight',16),'navbtn')}
   <button class="menu" aria-label="导航菜单" aria-expanded="false">${icon('Menu',22)}</button></div></div></header>`
 }
 function footer(){
-  return `<footer><div class="shell"><div class="row footer-main">${brand}
+  return `<footer><div class="shell"><div class="row footer-main">${brand()}
     <div class="actions footer-links"><a href="/docs">开发文档</a><a href="/login">账户登录</a><a href="/admin">管理入口</a>
     <a class="official" href="${OFFICIAL}" target="_blank" rel="noopener noreferrer">良策官网 ${icon('ArrowUpRight',14)}</a>${appearanceSelect()}</div></div>
-    <div class="row footer-credits"><span>© ${new Date().getFullYear()} 深圳市依然电商科技有限公司</span><span>${site.demo?'本地演示 · 模拟数据及模型回复':'良策 API · 腾讯云 TokenHub 全系模型'}</span></div></div></footer>`
+    <div class="row footer-credits"><span>© ${new Date().getFullYear()} 深圳市依然电商科技有限公司</span><span>${E(site.siteName)} · 模型服务平台</span></div></div></footer>`
 }
 function viewSwitch(){
   return `<div class="view-switch" role="group" aria-label="排布方式">
@@ -109,7 +110,7 @@ function tiles(list,mode=path==='/'?'detailed':modelView){
         <div><dt>输出</dt><dd><b>${fmt(output)}</b>${mark(output,official?.[2])}</dd></div>
       </dl>
       <div class="offer-actions">
-        <a href="/pricing?model=${id}">${icon('Calculator',15)}估算费用</a>
+        ${site.personal&&!Object.hasOwn(site.personal,id)?'<span>当前账户未开通</span>':`<a href="/pricing?model=${id}">${icon('Calculator',15)}估算费用</a>`}
         <a class="accent" href="/docs?model=${id}">调用示例 ${icon('ArrowRight',15)}</a>
       </div>
     </article>`
@@ -130,14 +131,14 @@ function tiles(list,mode=path==='/'?'detailed':modelView){
   }).join('')
 }
 function statusLine(){
-  return `<div class="row status-info"><div><span id="serviceState">正在检查</span>${site.demo?'<small class="demo-tag">模拟数据</small>':''}<span>近 24 小时</span></div>
+  return `<div class="row status-info"><div><span id="serviceState">正在检查</span><span>近 24 小时</span></div>
     <div><span id="updatedAt"></span><button id="refreshStatus" aria-label="刷新服务状态">${icon('RefreshCw',15)}</button></div></div>
     <details class="status-help"><summary>${icon('Info',14)} 状态统计说明</summary><p>网关可接入表示有可用转发渠道。每格代表过去一小时，从左往右由早到晚。绿色为全部成功，黄色为部分失败，红色为全部失败，灰色为无样本。成功率按已结束的调用计算，平均耗时为成功请求的完整耗时，含流式输出。北京时间，每分钟刷新。历史记录不保证下次请求成功。</p></details>`
 }
 function guide(){
   const keys=site.role?'/'+site.role+'#keys':'/login'
   return `<section class="shell block sample" id="start"><div class="steps"><span class="eyebrow">QUICK START</span><h2>三步发出第一条请求</h2>
-    <h3><span>01</span> 获取密钥</h3><p>${site.role?'':'<a href="/register">申请账户</a>，审核通过后'}在 <a href="${keys}">控制台</a> 创建密钥或向管理员领取。确认余额充足，将密钥保存到服务端环境变量 <code>ORBIT_API_KEY</code>。</p>
+    <h3><span>01</span> 获取密钥</h3><p>${site.role?'':applyLink()}在 <a href="${keys}">控制台</a> 创建密钥或向管理员领取。确认余额充足，将密钥保存到服务端环境变量 <code>ORBIT_API_KEY</code>。</p>
     <h3><span>02</span> 设置接口地址</h3><div class="base"><code>${apiBase}</code>${copy(apiBase)}</div>
     <h3><span>03</span> 选择模型，复制示例</h3><select id="codeModel" aria-label="示例模型">${pick()}</select>
     <a class="accent" id="tryExample" href="/playground?model=${model}">在线调试 ${icon('ArrowRight')}</a></div>
@@ -146,7 +147,7 @@ function guide(){
 function faq(){
   const qa=[
     ['已经在用 OpenAI SDK，怎么切换？','保留 Chat Completions 调用方式，将接口地址、密钥和模型 ID 换成本站对应值。当前支持文本对话、流式输出和函数调用。<a href="#start">查看接入示例</a>'],
-    ['如何申请、充值和领取密钥？','提交开户申请，通过审核后登录控制台。在资金明细中兑换专属充值码，或在线下付款后提交单号，等待管理员核实。同一笔款只使用一种方式。'],
+    ['如何申请、充值和领取密钥？',(site.registration===false?'请联系管理员开通账户。':'提交开户申请，开通后登录控制台。')+'在资金明细中兑换专属充值码，或在线下付款后提交单号，等待管理员核实。同一笔款只使用一种方式。'],
     ['如何计算缓存命中和输出费用？','输入分为缓存命中和未命中两部分，输出单独计费。平台按请求开始时的价格结算，命中量由上游返回。<a href="#compare">输入用量试算</a>'],
     ['请求中断后，余额为什么没有恢复？','请求开始时会预占额度。若上游未返回完整用量，系统会保留预占等待核对。请在调用日志中找到请求编号，交给客户经理核实。'],
     ['平台会保存我的聊天内容吗？','网关将对话发送至配置的上游服务。在本站账本中只保存请求编号、模型、时间、用量及计费等记录，不保存提示词和回复正文。请勿在调试时输入敏感信息。']
@@ -171,21 +172,27 @@ function home(){
       <a class="release" href="/models?model=${top}"><span></span>${describe(top)[0]} 现已支持 ${icon('ChevronRight',15)}</a>
       <h1>一站接入<br><em>全系大模型</em></h1>
       <p>兼容 OpenAI 接口，按实际用量计费。<br>在一个控制台管理密钥、用量和预算。</p>
-      <div class="actions"><a class="button solid cta" id="heroCta" href="${site.role?'/'+site.role:'/register'}"><span class="cta-label">开始使用</span><span class="cta-arrow" aria-hidden="true">${icon('ArrowRight',19)}${icon('ArrowRight',19)}</span></a>${button('/docs',icon('BookOpen',18)+'查看文档','subtle')}</div>
+      <div class="actions"><a class="button solid cta" id="heroCta" href="${site.role?'/'+site.role:site.registration===false?'/login':'/register'}"><span class="cta-label">开始使用</span><span class="cta-arrow" aria-hidden="true">${icon('ArrowRight',19)}${icon('ArrowRight',19)}</span></a>${button('/docs',icon('BookOpen',18)+'查看文档','subtle')}</div>
     </div></div></section>
     <section class="shell featured" id="status"><div class="row"><h2>模型与服务状态</h2><a href="/models">全部模型 ${icon('ArrowRight',16)}</a></div>
     ${statusLine()}<div class="grid">${tiles(ids.slice(0,2))}</div></section>
-    ${calculator(site,pick(),periodButtons(),true)}${guide()}${faq()}`
+    ${quotePanel(true)}${guide()}${faq()}`
 }
 const heading=(title,subtitle)=>`<section class="heading"><h1>${title}</h1><p>${subtitle}</p></section>`
 const periodButtons=()=>`<div class="tabs period"><button data-period="off">空闲时段</button><button data-period="peak">高峰时段</button></div>`
-const periodNote=()=>`当前为${period==='peak'?'高峰':'空闲'}时段。北京时间周一至周五 09:00–12:00、14:00–18:00 为高峰时段，平台配置的节假日除外。模型列表展示标准价（腾讯云官方目录价 5 折），输入指缓存未命中${site.demo?'，本地演示采用示例价格':''}。长上下文阶梯档与缓存写入价格暂按基础档展示。`
+function quotePanel(home){
+  // The public catalog can include models outside the customer's group.
+  const choices=site.personal?ids.filter(id=>Object.hasOwn(site.personal,id)):ids
+  const active=choices.includes(model)?model:choices[0]
+  return calculator(site,pick(active,choices),periodButtons(),home)
+}
+const periodNote=()=>`当前为${period==='peak'?'高峰':'空闲'}时段。北京时间周一至周五 09:00–12:00、14:00–18:00 为高峰时段，平台配置的节假日除外。列表展示平台标准价，输入指缓存未命中。长上下文阶梯档与缓存写入价格暂按基础档展示。`
 const note=()=>`<p class="note" id="periodNote">${periodNote()}</p>`
 function models(){
   const families=[...new Map(ids.map(id=>{const m=catalogMeta(id);return [m.vendor,m.vendorName]})).entries()]
   const hasHot=ids.some(isHot)
-  return `<section class="heading"><span class="eyebrow">MODEL LIBRARY</span><h1>模型广场</h1><p>腾讯云 TokenHub 全系 ${ids.length} 个模型，按百万 Token 展示人民币价格，对外售价为官方目录价 5 折。</p></section>
-  <div class="catalog-info"><a href="${site.reference.url}" target="_blank" rel="noopener noreferrer">腾讯云 TokenHub 官方目录价 · ${site.reference.date} 核对 ${icon('ArrowUpRight',15)}</a><span>划线价为腾讯云官方目录价，对外售价 5 折</span>${site.demo?'<span role="note">本地演示采用示例价格</span>':''}</div>
+  return `<section class="heading"><span class="eyebrow">MODEL LIBRARY</span><h1>模型广场</h1><p>共 ${ids.length} 个模型，按百万 Token 展示人民币标准价。</p></section>
+  <div class="catalog-info"><a href="${site.reference.url}" target="_blank" rel="noopener noreferrer">腾讯云 TokenHub 官方目录价 · ${site.reference.date} 核对 ${icon('ArrowUpRight',15)}</a><span>划线价为官方目录参考价</span></div>
   <div class="catalog-toolbar">
     <label class="catalog-search">${icon('Search',18)}<input type="search" id="query" placeholder="搜索模型名称、厂商、ID 或特点" aria-label="搜索模型名称、厂商、ID 或特点"></label>
     ${families.length>1?`<label class="vendor-filter"><select id="vendor" aria-label="模型厂商"><option value="">全部厂商</option>${families.map(([value,name])=>`<option value="${value}">${name}</option>`).join('')}</select></label>`:''}
@@ -201,7 +208,7 @@ function pricing(){
   return `${heading('模型价格','按 Token 用量计费，缓存命中和未命中输入分别结算。')}
   <div class="row controls"><span>人民币 / 百万 Tokens</span>${periodButtons()}</div>
   <div class="box scroll"><table><thead><tr><th>模型</th><th>命中输入</th><th>未命中输入</th><th>输出</th></tr></thead><tbody id="rates"></tbody></table></div>${note()}
-  ${calculator(site,pick(),periodButtons(),false)}`
+  ${quotePanel(false)}`
 }
 function refresh(){
   document.querySelectorAll('[data-period]').forEach(b=>{
@@ -277,7 +284,7 @@ function snippet(){
 }
 function docs(){
   return `${heading('开发文档','通过兼容 OpenAI Chat Completions 的接口发送第一条请求。')}
-  <div class="docgrid"><div class="steps"><h3>01　获取 API 密钥</h3><p><a href="/register">申请账户</a>，审核通过后在 <a href="/console#keys">控制台</a> 创建密钥或联系管理员领取。将密钥保存到服务端环境变量 ORBIT_API_KEY。</p>
+  <div class="docgrid"><div class="steps"><h3>01　获取 API 密钥</h3><p>${applyLink()}在 <a href="/console#keys">控制台</a> 创建密钥或联系管理员领取。将密钥保存到服务端环境变量 ORBIT_API_KEY。</p>
   <h3>02　配置 Base URL</h3><div class="base"><code>${apiBase}</code>${copy(apiBase)}</div>
   <h3>03　选择模型并发送请求</h3><select id="codeModel" aria-label="模型">${pick()}</select><p>使用 Python 或 Node.js 时，请先安装 openai 包。设置 stream 为 true 即可接收 SSE 流。</p></div>
   ${snippet()}</div>
@@ -290,19 +297,19 @@ function playground(){
   <div class="grid bench"><form class="box" id="run"><label>模型<select name="model">${pick()}</select></label>
   <label>API Key<input autocomplete="off" name="key" type="password" placeholder="sk-orb-…" required></label>
   <label>用户消息<textarea rows="5" name="message" required maxlength="8000">用一句话介绍自己</textarea></label>
-  <p class="note">${site.demo?'本地演示使用模拟响应，点击「体验客户控制台」创建测试密钥。请勿输入真实密钥。':'仅发送至本站，按密钥所属账户计费。密钥不会写入浏览器存储。'}</p>
-  <button class="button solid">${icon('Send')}发送请求</button> <a class="accent" href="${site.role?'/'+site.role+'#keys':'/login'}">${site.demo&&!site.role?'体验客户控制台':'获取密钥'}</a></form>
+  <p class="note">仅发送至本站，按密钥所属账户计费。密钥不会写入浏览器存储。</p>
+  <button class="button solid">${icon('Send')}发送请求</button> <a class="accent" href="${site.role?'/'+site.role+'#keys':'/login'}">获取密钥</a></form>
   <section class="box output"><div class="row"><h3>模型响应</h3><small id="elapsed"></small></div><pre id="answer">等待发送请求…</pre><code id="usage"></code></section></div>`
 }
 function login(isRegister){
+  if(isRegister&&site.registration===false)return `<section class="signin"><div class="box">${brand()}<h2>暂未开放注册</h2><p>请联系管理员开通账户。</p>${button('/login','返回登录')}</div></section>`
   if(site.emailAuth)return '<section class="signin" id="auth-panel" aria-live="polite"></section>'
-  const demo=site.demo?`<div class="sand"><small>本地演示 · 不消耗真实额度</small><div class="actions"><button data-role="console">体验客户端 ${icon('ArrowRight',14)}</button><button data-role="admin">体验管理端 ${icon('ArrowRight',14)}</button></div></div>`:''
-  return `<section class="signin"><div class="box">${brand}<h2>${isRegister?'申请开发者账户':'登录 良策 API'}</h2>
+  return `<section class="signin"><div class="box">${brand()}<h2>${isRegister?'申请开发者账户':'登录 '+E(site.siteName)}</h2>
   <form id="${isRegister?'apply':'login'}"><label>账户名<input required name="name" maxlength="40" placeholder="${isRegister?'4–40 位字母、数字或 . _ -':'输入账户名'}" autocomplete="username"></label>
   <label>密码<input type="password" required name="pass" minlength="12" maxlength="128" placeholder="至少 12 位" autocomplete="${isRegister?'new-password':'current-password'}"></label>
   ${isRegister?'<label>应用场景<textarea name="purpose" rows="2" maxlength="200" required placeholder="简述用途，勿填写敏感信息"></textarea></label>':''}
   <div class="err" role="alert"></div><button class="button solid">${isRegister?'提交申请':'登录'} ${icon('ArrowRight')}</button></form>
-  <p>${isRegister?'已有账户？ <a href="/login">登录</a>':'还没有账户？ <a href="/register">申请开通</a>'}</p>${demo}</div></section>`
+  <p>${isRegister?'已有账户？ <a href="/login">登录</a>':site.registration===false?'请联系管理员开通账户。':'还没有账户？ <a href="/register">申请开通</a>'}</p></div></section>`
 }
 async function run(values){
   const start=performance.now()
@@ -335,13 +342,12 @@ document.addEventListener('click',async e=>{
   }
   const b=e.target.closest('button')
   if(!b)return
-  const {role,copy,period:p,lang:l,appearance,clear,hot,view}=b.dataset
+  const {copy,period:p,lang:l,appearance,clear,hot,view}=b.dataset
   try{
     if(appearance)OrbitTheme.choose(appearance)
     if(view&&view!==modelView){modelView=view;try{localStorage.setItem('orbit.modelView',view)}catch{};refresh()}
     if(hot){hotOnly=!hotOnly;refresh()}
     if(clear==='models'){if($('#query'))$('#query').value='';if($('#vendor'))$('#vendor').value='';hotOnly=false;refresh()}
-    if(role){await api('demo',{role});location.assign('/'+role)}
     if(copy){await navigator.clipboard.writeText(copy);toast('已复制')}
     if(p){period=p;refresh()}
     if(l){lang=l;$('.snippet').outerHTML=snippet()}
@@ -482,17 +488,18 @@ function scene(){
 async function init(){
   if(location.hash.startsWith('#activate=')){location.replace('/console'+location.hash);return}
   site=await api('catalog')
+  site.siteName||='良策 API'
   ids=Object.keys(site.models);period=site.period
   const slot=new URLSearchParams(location.search).get('period')
   if(['peak','off'].includes(slot))period=slot
   const id=new URLSearchParams(location.search).get('model')
   model=ids.includes(id)?id:ids[0]
   const view={'/':home,'/models':models,'/pricing':pricing,'/docs':docs,'/playground':playground,'/login':()=>login(false),'/register':()=>login(true)}
-  if(path!=='/')document.title=(links[path]||(path==='/register'?'申请账户':'登录'))+' · 良策 API'
+  document.title=path==='/'?site.siteName+' · 模型服务平台':(links[path]||(path==='/register'?'申请账户':'登录'))+' · '+site.siteName
   dom.innerHTML=header()+'<main class="'+(path==='/'?'landing':'shell inner')+'">'+view[path]()+'</main>'+footer()
   if($('#auth-panel')){
     const {mountAuth}=await import('./email-auth.js')
-    await mountAuth($('#auth-panel'),{api,E,icon})
+    await mountAuth($('#auth-panel'),{api,E,icon,siteName:site.siteName})
   }
   OrbitTheme.onChange(syncAppearance)
   syncAppearance()

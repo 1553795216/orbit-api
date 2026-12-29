@@ -39,6 +39,7 @@ export function dashboard({state,admin,esc,I,time,num,currency,sum,btn,table,tr,
       [admin()?'今日消费收入':'可用余额',currency(admin()?sum(today,'bill'):s.accounts[0].balance-s.accounts[0].held),'Wallet',admin()?'bill':'balance',colors[0]],
       ['今日调用次数',num(sum(today,'n')),'Activity','n',colors[1]],
       ['今日 Token 用量',num(sum(today,'tokens')),'Layers','tokens',colors[2]],
+      admin()&&s.me.role!=='superadmin'?['今日待核对',num(sum(today,'review')),'ListChecks','review','#ed9840']:
       [admin()?'今日毛利（含预估）':'今日消费',currency(sum(today,'bill')-(admin()?sum(today,'cost'):0)),'Coins',admin()?'profit':'bill','#ed9840']]
     return `<div class="metrics">${items.map(([label,value,icon,k,c],i)=>{
       const data=days.map(({rows})=>k==='profit'?sum(rows,'bill')-sum(rows,'cost'):sum(rows,k))

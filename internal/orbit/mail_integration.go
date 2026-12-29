@@ -1,4 +1,4 @@
-//go:build orbitpreview
+//go:build orbitmailtest
 
 package orbit
 
@@ -32,6 +32,6 @@ func init() {
 		}
 		key := make([]byte, 32)
 		rand.Read(key)
-		return &emailService{key: key, preview: true, sender: fileBox(dir), notices: true, info: Object{"provider": "本机测试信箱", "from": "test@example.org", "region": "本地"}}, nil
+		return &emailService{key: key, testMailbox: true, sender: fileBox(dir), notices: true, info: Object{"provider": "本机测试信箱", "from": "test@example.org", "region": "本地"}}, nil
 	}
 }

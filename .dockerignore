@@ -1,9 +1,10 @@
 *
-!*.mjs
-!public/
-!public/*
-
-!package.json
-!pnpm-lock.yaml
+!go.mod
+!go.sum
+!cmd/
+!cmd/**
+!internal/
+!internal/**
 !postgres.sql
-test.mjs
+!public/
+!public/**

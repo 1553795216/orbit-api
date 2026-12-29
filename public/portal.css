@@ -23,7 +23,7 @@
   --field-bg:#090a11;--field-border:#2a2e3f;--field-text:#f5f6fe;--field-label:#b7bbce;--field-icon:#a1aacc;
   --th-bg:#ffffff03;--th-text:#a5aabe;
   --snippet-bg:#080a10;--snippet-bar:#10121b;--code-text:#cad6ff;--code-key:#8cbaff;--out-code:#8494c6;
-  --danger:#ff9aa2;--sand:#838ba7;--sand-btn:#bfcafa;
+  --danger:#ff9aa2;
   font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
   color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums
 }
@@ -51,7 +51,7 @@
   --field-bg:#fff;--field-border:#d3daeb;--field-text:#10131c;--field-label:#3f465c;--field-icon:#55617f;
   --th-bg:#f2f5fb;--th-text:#566078;
   --snippet-bg:#f5f7fd;--snippet-bar:#eceff8;--code-text:#25335e;--code-key:#2156c7;--out-code:#5d6884;
-  --danger:#c22f45;--sand:#687089;--sand-btn:#2b5ae0;
+  --danger:#c22f45;
 }
 *{box-sizing:border-box}
 body,h1,h2,h3,p,pre{margin:0}
@@ -71,7 +71,10 @@ header{border-bottom:1px solid var(--header-line);position:relative;z-index:5;ba
 header .row{height:78px}
 .wordmark{font:650 23px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:-.5px;gap:0;white-space:nowrap;color:var(--ink)}
 .brand-mark{display:inline-block;width:41px;height:34px;margin:-4px 7px 0 -3px;background:currentColor;-webkit-mask:url(/liangce.png) center/contain no-repeat;mask:url(/liangce.png) center/contain no-repeat}
-.wordmark strong{font-weight:660}
+.wordmark{min-width:0}
+.wordmark strong{font-weight:660;min-width:0;max-width:11em;text-overflow:ellipsis;overflow:hidden}
+.wordmark .brand-mark{flex:none}
+.email-box .auth-logo{overflow-wrap:anywhere}
 .brand-product{margin-left:12px;padding-left:12px;border-left:1px solid var(--brand-divider);font-size:16px;font-weight:560;letter-spacing:-.1px;color:var(--brand-product);line-height:1.15}
 header nav{gap:clamp(20px,2.6vw,40px);align-self:stretch;font-size:15px;color:var(--nav)}
 nav a{height:100%;position:relative}
@@ -279,9 +282,6 @@ pre span{color:var(--code-key)}
 .signin .button{width:100%;margin-top:16px;height:45px}
 .signin p{font-size:14px;text-align:center;margin-top:15px}
 .err{color:var(--danger);margin-top:10px;font-size:13px}
-.sand{text-align:center;border-top:1px solid var(--line);margin-top:22px;padding-top:15px;color:var(--sand)}
-.sand .actions{margin-top:12px;justify-content:center;gap:26px}
-.sand button{font-size:14px;color:var(--sand-btn)}
 #toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);pointer-events:none;opacity:0;background:#252942;color:white;box-shadow:0 10px 25px #0005;border-radius:10px;padding:11px 20px;transition:.2s;z-index:9}
 #toast.show{opacity:1}
 @media(max-width:1150px){
@@ -393,5 +393,4 @@ pre span{color:var(--code-key)}
 .email-box small,.email-box .auth-note{display:block;line-height:1.7;font-size:13px;color:var(--muted);margin:10px 0}
 .email-box .qr{display:block;width:min(200px,100%);margin:16px auto;border:10px solid white;border-radius:12px}
 .email-box .recovery,.email-box code{display:block;padding:12px;text-align:center;overflow-wrap:anywhere;background:var(--field-bg);margin:16px 0;border-radius:10px;user-select:all}
-.email-box .sand{font-size:12px}
 @media(max-width:480px){.email-box input{font-size:16px}.email-box .otp-row button{min-width:80px;padding:0 7px;font-size:13px}}

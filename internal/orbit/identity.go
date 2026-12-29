@@ -36,7 +36,18 @@ func newMember(d db, name, pass, email string, at int64) int64 {
 	return uid
 }
 func (s *server) identitySettings(d db, me identity, b Object) Object {
-	require(me.admin, 403, "仅限管理员")
+	require(me.super, 403, "仅限超级管理员")
+	if s.Email == nil {
+		if b != nil {
+			open, ok := b["registration"].(bool)
+			require(ok, 400, "请选择注册策略")
+			s.tx(d.ctx, func(tx db) {
+				tx.exec("UPDATE identity_policy SET registration=$1", open)
+				tx.audit(me.uid, "identity", "注册="+str(open))
+			})
+		}
+		return Object{"policy": d.one("SELECT registration FROM identity_policy"), "contact": d.one("SELECT contact_email FROM installation")["contact_email"]}
+	}
 	if b != nil {
 		domainsAllowed, blocked := domains(b["domains"]), domains(b["blocked"])
 		open, review := flag(b["registration"]) == 1, flag(b["review"]) == 1
@@ -61,10 +72,6 @@ func (s *server) authAction(w http.ResponseWriter, d db, me identity, b Object, 
 	switch action {
 	case "email-send":
 		return s.sendCode(d, me, b)
-	case "identity-options":
-		return s.identitySettings(d, me, nil)
-	case "identity-policy":
-		return s.identitySettings(d, me, b)
 	case "login":
 		return s.signIn(w, d, b, ip)
 	case "mfa":
@@ -101,7 +108,7 @@ func (s *server) authAction(w http.ResponseWriter, d db, me identity, b Object, 
 			tx.exec("DELETE FROM sessions WHERE uid=$1 AND digest<>$2", me.uid, sid)
 			tx.audit(me.uid, action, me.uid)
 		})
-		s.Email.notify(old, "账户安全设置已修改，如非本人操作请立即联系管理员。")
+		s.notify(old, "账户安全设置已修改，如非本人操作请立即联系管理员。")
 		return Object{"ok": true}
 	case "apply":
 		to := address(b["email"])
@@ -132,7 +139,7 @@ func (s *server) authAction(w http.ResponseWriter, d db, me identity, b Object, 
 			tx.exec("DELETE FROM sessions WHERE uid=$1", a["id"])
 			tx.audit(a["id"].(int64), "password-reset", a["id"])
 		})
-		s.Email.notify(to, "登录密码已重置，其他设备已退出登录。")
+		s.notify(to, "登录密码已重置，其他设备已退出登录。")
 		return Object{"ok": true}
 	}
 	panic(problem{404, "接口不存在"})
@@ -146,7 +153,7 @@ const authFields = "SELECT id,pass,name,admin,email,totp_secret,totp_step,last_l
 
 func (s *server) loginNotice(a Object, ip string) {
 	if old := str(a["last_login_ip"]); old != "" && old != ip {
-		s.Email.notify(str(a["email"]), "账户已从新的 IP 地址 "+ip+" 登录，如非本人操作请立即重置密码并核查密钥。")
+		s.notify(str(a["email"]), "账户已从新的 IP 地址 "+ip+" 登录，如非本人操作请立即重置密码并核查密钥。")
 	}
 }
 
@@ -156,7 +163,7 @@ func lockAccount(d db, uid int64) Object {
 	return a
 }
 func sameCredentials(a, b Object) bool {
-	return a["pass"] == b["pass"] && a["totp_secret"] == b["totp_secret"] && a["email"] == b["email"]
+	return a["admin"] == b["admin"] && a["name"] == b["name"] && a["pass"] == b["pass"] && a["totp_secret"] == b["totp_secret"] && a["email"] == b["email"]
 }
 func recordLogin(d db, uid any, ip, method string, success bool) {
 	d.exec("INSERT INTO login_events(uid,ts,ip,method,success) VALUES($1,$2,$3,$4,$5)", uid, now(), ip, method, success)
@@ -178,7 +185,7 @@ func (s *server) signIn(w http.ResponseWriter, d db, b Object, ip string) Object
 		if b["code"] != nil {
 			method = "code"
 			s.consume(d.ctx, s.codeKey("login", email, str(a["pass"])), str(b["code"]))
-			require(a != nil && a["admin"] != int64(1), 401, "请使用密码登录")
+			require(a != nil && a["admin"] == int64(0), 401, "请使用密码登录")
 		}
 	} else {
 		name := label(b["name"], 40)

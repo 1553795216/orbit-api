@@ -1,6 +1,5 @@
 import {strict as assert} from 'node:assert'
-import {hash} from '../../store.mjs'
-import {discrepancies} from '../../audit.mjs'
+import {hash,discrepancies} from './fixtures.mjs'
 
 // Called only by contract.mjs against its ephemeral cluster and loopback TLS upstream.
 export async function load(db,base,model,op,metrics){

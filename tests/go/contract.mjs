@@ -6,8 +6,7 @@ import {createServer} from 'node:https'
 import {createServer as tcp} from 'node:net'
 import {setTimeout as delay} from 'node:timers/promises'
 import pg from 'pg'
-import {hash,password} from '../../store.mjs'
-import {discrepancies} from '../../audit.mjs'
+import {hash,password,discrepancies} from './fixtures.mjs'
 import {offers,officialSource} from '../../public/catalog.js'
 const dir=process.argv[2]
 const db=new pg.Client({connectionString:process.env.DATABASE_URL})
@@ -79,11 +78,14 @@ try{
   const api=async(action,b={},cookie='',s)=> (await request('/api/'+action,b,cookie,s)).data
   const login=async name=>(await request('/api/login',{name,pass})).r.headers.get('set-cookie').split(';')[0]
   const cat=await api('catalog')
+  assert.ok(!('demo' in cat))
+  await api('demo',{role:'admin'},'',401)
+  if(process.env.UI)await (await import('./portal.cjs')).default(base)
   const originalOrder=Object.keys(JSON.parse(readFileSync('rates.example.json')).models)
   assert.deepEqual(Object.keys(cat.models),originalOrder,'homepage featured models must preserve file order')
   assert.deepEqual(cat.reference,{...officialSource,models:Object.fromEntries(offers.map(o=>[o.id,{off:o.official.off,peak:o.official.peak||o.official.off}]))})
   assert.equal((await fetch(base+'/api/catalog',{method:'POST',body:'{}'})).status,403)
-  await api('state').then(s=>assert.deepEqual(s,{demo:false}))
+  await api('state').then(s=>assert.deepEqual(s,{}))
   assert.equal(Object.keys(cat.reference.models).length,offers.length)
   assert.doesNotMatch(JSON.stringify(cat),/"cost"/)
   assert.ok((await api('status')).available)
@@ -167,7 +169,7 @@ try{
   assert.equal(attempts.length,sent)
   await op('group',{name:'VIP',discount:70,rpm:100,concurrency:1,models:[model]})
   await api('apply',{name:'test-user',pass,purpose:'test'})
-  const pending=(await op('state')).applications[0]
+  const pending=(await op('state')).applications.find(a=>a.name==='test-user')
   await op('decide',{id:pending.id,approve:true})
   const fresh=await login('test-user')
   assert.deepEqual((await api('history',{uid:2},fresh)).rows,[])
@@ -177,7 +179,7 @@ try{
   await api('activate',{token:invite.token,pass},'',400)
   const invited=await login('invited')
   await api('password',{old:pass,pass:pass+'-new'},invited)
-  assert.deepEqual(await api('state',{},invited),{demo:false})
+  assert.deepEqual(await api('state',{},invited),{})
   await op('access',{uid:invite.id,active:false})
   const kid=(await user('state')).keys.find(k=>k.name==='restricted').id
   await user('edit',{id:kid,active:false})
@@ -194,6 +196,7 @@ try{
     mode='load'
     await (await import('./load.mjs')).load(db,base,model,op,metrics)
   }
+  await (await import('./staff.mjs')).staffTests(base,admin,customer,pass,model)
   console.log('PASS portal, existing scrypt sessions & keys, credits, tariffs, SSE, review and failover')
 }finally{
   child.kill()

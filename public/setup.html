@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#080b16">
+<title>初始化平台 · Orbit API</title>
+<link rel="icon" href="/mark.svg">
+<link rel="stylesheet" href="/setup.css">
+<script type="module" src="/setup.js"></script>
+</head>
+<body>
+<main>
+  <aside>
+    <div class="brand"><img src="/mark.svg" width="35" height="35" alt="">Orbit API</div>
+    <div class="art" aria-hidden="true">
+      <svg viewBox="0 0 350 204" fill="none">
+        <defs>
+          <linearGradient id="ice" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#a4ecff"/><stop offset=".46" stop-color="#6992ff"/><stop offset="1" stop-color="#b08aff"/></linearGradient>
+          <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#7ccaff" stop-opacity=".24"/><stop offset="1" stop-color="#494fff" stop-opacity=".06"/></linearGradient>
+        </defs>
+        <g stroke="url(#ice)" stroke-width=".8" transform="rotate(-19 175 103)">
+          <ellipse cx="175" cy="103" rx="172" ry="52" opacity=".24"/>
+          <ellipse cx="175" cy="103" rx="148" ry="41" opacity=".62"/>
+          <ellipse cx="175" cy="103" rx="126" ry="31" opacity=".45" stroke-dasharray="2 5"/>
+          <circle cx="27" cy="103" r="4" fill="#94caff"/><circle cx="305" cy="83" r="3" fill="#c9baff"/>
+        </g>
+        <circle cx="175" cy="101" r="86" stroke="#8ab0ff" stroke-opacity=".2" stroke-dasharray="2 5"/>
+        <path d="M175 34 233 57V99Q233 143 175 172Q117 143 117 99V57Z" fill="#0d1734" stroke="url(#ice)" stroke-width="2"/>
+        <path d="M175 42 225 63V99Q225 139 175 163Q125 139 125 99V63Z" fill="url(#glass)" stroke="url(#ice)" stroke-opacity=".55"/>
+        <path d="M175 43v119q-50-24-50-63V63Z" fill="#759fff" opacity=".11"/>
+        <path d="M167 99a15 15 0 1 1 16 0l4 24h-24Z" fill="url(#ice)"/>
+        <path d="M73 28v12m-6-6h12M283 148v14m-7-7h14" stroke="#b8caff"/>
+      </svg>
+    </div>
+    <div class="intro"><small>INITIAL SETUP</small>
+      <h1>初始化你的平台</h1>
+      <p>创建管理员后，安装入口将自动关闭。</p>
+    </div>
+    <section class="health" aria-live="polite">
+      <span>PostgreSQL <b id="postgres">检测中</b></span>
+      <span>Redis <b id="redis">检测中</b></span>
+    </section>
+    <button type="button" id="retry" hidden>重新检测</button>
+  </aside>
+  <form id="setup" method="post" action="/api/setup" autocomplete="off">
+    <h2>创建超级管理员</h2>
+    <label>安装凭证<input name="token" type="password" required maxlength="128" autocomplete="off" placeholder="粘贴服务器生成的一次性凭证"></label>
+    <details>
+      <summary>如何获取安装凭证？</summary>
+      <p>在服务器项目目录执行以下命令。凭证有效期为 30 分钟，重新生成会使旧凭证失效。</p>
+      <div class="command"><code>docker compose exec relay /app/orbit setup-token</code><button type="button" id="copy">复制</button></div>
+    </details>
+    <div class="row">
+      <label>平台名称<input name="siteName" required maxlength="32" value="Orbit API"></label>
+      <label>管理员账户<input name="name" required maxlength="40" minlength="4" pattern="[A-Za-z0-9_.\-]{4,40}" title="4 至 40 位英文字母、数字、点、下划线或横线" value="superadmin" autocomplete="username"></label>
+    </div>
+    <div class="row">
+      <label>登录密码<input name="pass" type="password" required minlength="12" maxlength="128" autocomplete="new-password" placeholder="12 至 128 位"></label>
+      <label>确认密码<input name="confirm" type="password" required minlength="12" maxlength="128" autocomplete="new-password" placeholder="再次输入登录密码"></label>
+    </div>
+    <label>管理员邮箱 <em>选填</em><input name="email" type="email" maxlength="254" placeholder="admin@example.com" autocomplete="email"></label>
+    <p id="emailHint"></p>
+    <div id="verify" hidden><label>邮箱验证码<input name="code" placeholder="6 位验证码" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code"></label><button type="button" id="send">获取验证码</button></div>
+    <label class="switch"><input type="checkbox" name="registration" checked><span>开放用户注册</span></label>
+    <p id="notice" role="status"></p>
+    <button type="submit" disabled>完成初始化并进入后台 <span aria-hidden="true">→</span></button>
+  </form>
+</main>
+</body>
+</html>

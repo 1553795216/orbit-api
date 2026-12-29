@@ -42,7 +42,11 @@ func (s *server) prices(d db, me identity) (Object, Object, Object, []string) {
 	for id, v := range models {
 		public[id] = Object{"off": v.Off.Price, "peak": v.Peak.Price}
 		if me.admin {
-			console[id] = v
+			if me.super {
+				console[id] = v
+			} else {
+				console[id] = Object{"off": Object{"price": v.Off.Price}, "peak": Object{"price": v.Peak.Price}}
+			}
 			continue
 		}
 		if len(me.models) > 0 && !slices.Contains(me.models, id) {
@@ -60,7 +64,7 @@ func (s *server) catalog(d db, me identity) Object {
 	if peak(time.Now(), s.Holidays) {
 		period = "peak"
 	}
-	out := Object{"demo": false, "models": s.orderedModels(pub), "period": period, "rpm": me.rpm, "concurrency": me.concurrency, "reference": s.Reference, "support": nil, "role": nil}
+	out := Object{"siteName": s.platformName(), "registration": d.one("SELECT registration FROM identity_policy")["registration"], "models": s.orderedModels(pub), "period": period, "rpm": me.rpm, "concurrency": me.concurrency, "reference": s.Reference, "support": nil, "role": nil}
 	if s.Email != nil {
 		out["emailAuth"] = true
 	}
@@ -116,7 +120,7 @@ func (s *server) status(d db) Object {
 	}
 	ready := d.one(`SELECT id FROM channels c WHERE id=ANY($1) AND enabled=1 AND cooldown<=$2 AND
  (budget=0 OR budget>(SELECT coalesce(sum(coalesce(actual,cost)+costhold),0) FROM calls WHERE channel=c.id AND ts>=$3)) LIMIT 1`, s.IDs, at, midnight(at)) != nil
-	s.snapshot = Object{"at": at, "demo": false, "models": s.orderedModels(models), "available": ready}
+	s.snapshot = Object{"at": at, "models": s.orderedModels(models), "available": ready}
 	return s.snapshot
 }
 
@@ -126,6 +130,8 @@ func (s *server) state(d db, m identity) Object {
 	costs := ""
 	if m.admin {
 		uid = 0
+	}
+	if m.super {
 		costs = ",sum(coalesce(actual,cost)) cost"
 	}
 	accounts := d.all(`SELECT a.id,a.name,a.email,a.totp_secret IS NOT NULL mfa,a.balance,a.active,a.self,a.discount,a.dailycap "dailyCap",a.low,a.pass IS NOT NULL activated,
@@ -141,17 +147,22 @@ func (s *server) state(d db, m identity) Object {
  sum(input+output) tokens,sum(bill) bill,count(*) FILTER(WHERE state='review') review`+costs+`
  FROM calls WHERE ($1::bigint=0 OR uid=$1) AND ts>=$2 GROUP BY d,model ORDER BY d`, uid, t-31*day)
 	_, _, models, overrides := s.prices(d, m)
-	v := Object{"me": Object{"id": m.uid, "name": m.name, "admin": m.admin}, "demo": false, "now": t, "today": date(t), "rpm": m.rpm, "concurrency": m.concurrency, "peak": peak(time.UnixMilli(t), s.Holidays),
+	v := Object{"siteName": s.platformName(), "me": Object{"id": m.uid, "name": m.name, "admin": m.admin, "role": m.role}, "now": t, "today": date(t), "rpm": m.rpm, "concurrency": m.concurrency, "peak": peak(time.UnixMilli(t), s.Holidays),
 		"accounts": accounts, "keys": keys, "models": s.orderedModels(models), "daily": daily, "applications": []Object{}, "vouchers": []Object{},
-		"credits":  d.all("SELECT ref,ts,uid,amount,actor FROM credits WHERE ($1::bigint=0 OR uid=$1) ORDER BY ts DESC LIMIT 100", uid),
-		"deposits": d.all("SELECT id,ts,uid,amount,ref,state,updated FROM deposits WHERE ($1::bigint=0 OR uid=$1) ORDER BY (state='open') DESC,ts DESC LIMIT 100", uid),
-		"review":   d.count("SELECT count(*) FROM calls WHERE state='review' AND ($1::bigint=0 OR uid=$1)", uid)}
+		"credits": []Object{}, "deposits": []Object{},
+		"review": d.count("SELECT count(*) FROM calls WHERE state='review' AND ($1::bigint=0 OR uid=$1)", uid)}
+	if !m.admin || m.super {
+		v["credits"] = d.all("SELECT ref,ts,uid,amount,actor FROM credits WHERE ($1::bigint=0 OR uid=$1) ORDER BY ts DESC LIMIT 100", uid)
+		v["deposits"] = d.all("SELECT id,ts,uid,amount,ref,state,updated FROM deposits WHERE ($1::bigint=0 OR uid=$1) ORDER BY (state='open') DESC,ts DESC LIMIT 100", uid)
+	}
 	if m.admin {
 		v["overrides"] = overrides
 		v["applications"] = d.all("SELECT id,name,email,purpose,ts FROM applications ORDER BY ts")
-		v["vouchers"] = d.all(`SELECT id,tail,ref,uid,amount,created,expires,CASE WHEN state='open' AND expires<=$1 THEN 'expired' ELSE state END status,updated
+		if m.super {
+			v["vouchers"] = d.all(`SELECT id,tail,ref,uid,amount,created,expires,CASE WHEN state='open' AND expires<=$1 THEN 'expired' ELSE state END status,updated
    FROM vouchers ORDER BY (state='open' AND expires>$1) DESC,id DESC LIMIT 100`, t)
-		v["ops"] = s.summary(d, t)
+		}
+		v["ops"] = s.summary(d, t, m.super)
 		v["groups"] = d.all("SELECT name,discount,rpm,concurrency,models FROM customer_groups ORDER BY name")
 	} else if len(accounts) > 0 {
 		accounts[0]["discount"] = m.discount
@@ -165,12 +176,16 @@ func history(d db, m identity, b Object) Object {
 	add := func(expr string, v any) { args = append(args, v); where = append(where, expr+"$"+str(len(args))) }
 	fields, stats := "", ""
 	if m.admin {
-		fields = `,cost,ref,rates,upstream,channel,actual,costref "costRef"`
-		stats = ",sum(coalesce(actual,cost)) cost"
+		fields = ",upstream,channel"
+		if m.super {
+			fields += `,cost,ref,rates,actual,costref "costRef"`
+			stats = ",sum(coalesce(actual,cost)) cost"
+		}
 		if str(b["channel"]) != "" {
 			add("channel=", str(b["channel"]))
 		}
 		if b["unmatched"] == true || str(b["unmatched"]) == "1" {
+			require(m.super, 403, "仅限超级管理员")
 			where = append(where, "actual IS NULL AND state IN ('ok','resolved')")
 		}
 	} else {

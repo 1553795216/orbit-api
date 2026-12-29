@@ -94,7 +94,7 @@ main.wrap{padding-top:26px;flex:1}
 .separator{opacity:.44;margin:0 2px}
 .rail{width:var(--rail);position:fixed;inset:0 auto 0 0;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;z-index:40}
 .brand{display:flex;gap:10px;flex:none;height:var(--bar-height);padding:0 24px;font-size:22px;letter-spacing:-.8px}
-.brand strong{font-weight:730}
+.brand strong{font-weight:730;min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .brand-mark{width:34px;height:34px}
 .rail nav{padding:0 14px 16px;flex:1;overflow:auto;scrollbar-width:thin;position:relative}
 .rail section{display:grid;gap:3px;margin-top:19px}
@@ -125,7 +125,6 @@ main.wrap{padding-top:26px;flex:1}
 .user b,.table-name b{display:grid;place-items:center;border-radius:50%;background:linear-gradient(135deg,#7b89ff,#535ee4);width:34px;height:34px;color:white;font-weight:620;font-size:15px}
 .user span{color:var(--ink);font-weight:560;max-width:130px;overflow:hidden;text-overflow:ellipsis}
 .user small{display:block;font-size:11px;font-weight:400;line-height:16px}
-.demo{background:var(--tint);border-radius:6px;padding:4px 8px;font-size:11px;color:var(--blue)}
 .finder{background:var(--stripe);padding:0 8px 0 12px;border:1px solid var(--border);border-radius:8px;height:34px;width:196px;font-size:12px;gap:7px}
 .finder:hover{border-color:var(--blue)}
 kbd{margin-left:auto;border:1px solid var(--border);background:var(--surface);border-radius:4px;font:11px system-ui;padding:1px 5px}
@@ -362,7 +361,7 @@ dialog textarea{color:inherit;height:auto;min-height:84px;padding:12px;font:13px
  :root{--bar-height:57px;--gutter:18px;--gap:14px;--pad:17px}
  #root{--rail:0px}
  .rail{inset:0 0 auto;width:100%;height:calc(var(--bar-height) + 48px);border-right:0;border-bottom:1px solid var(--border);z-index:25}
- .brand{position:absolute;left:43px;top:0;font-size:18px;gap:6px;padding:0 5px;pointer-events:auto;z-index:34}
+ .brand{position:absolute;max-width:44vw;left:43px;top:0;font-size:18px;gap:6px;padding:0 5px;pointer-events:auto;z-index:34}
  .brand-mark{width:27px;height:27px}
  .topbar{margin-bottom:48px;background:transparent;gap:0;pointer-events:none}
  .topbar>*{pointer-events:auto}
@@ -407,7 +406,7 @@ dialog textarea{color:inherit;height:auto;min-height:84px;padding:12px;font:13px
  .title .actions{gap:8px}
  .title .actions :is(.outline,.primary){padding:0 11px;font-size:12px;height:34px}
  .page-home .title{flex-wrap:nowrap}
- .page-home .title .actions .outline,.demo{display:none}
+ .page-home .title .actions .outline{display:none}
  .caption span{height:25px;width:25px;border-radius:7px}
  .caption svg{width:15px}
  .segments button{font-size:11px;padding:5px 7px}
@@ -505,3 +504,32 @@ dialog textarea{color:inherit;height:auto;min-height:84px;padding:12px;font:13px
 .settings>p .link{flex:none}
 .settings p b{min-width:0}
 @media(max-width:900px){.security-grid{grid-template-columns:minmax(0,1fr);gap:0}}
+
+/* Administrator accounts */
+.staff-roles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}
+.staff-role{display:flex;align-items:center;gap:14px;padding:var(--pad)}
+.staff-role i{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--blue-bg);color:var(--blue-fg);flex:none}
+.staff-role:first-child i{background:var(--green-bg);color:var(--green)}
+.staff-role h2{margin-bottom:5px}
+.staff-role strong{margin-left:auto;font-size:24px;white-space:nowrap}
+.staff-role small,.staff-choices small{font-size:12px;line-height:1.55;font-weight:400}
+.staff-role strong small{font-size:11px}
+.staff-stop{color:var(--red)}
+.staff-choices{border:none;margin:16px 0 0;padding:0;font-size:13px;min-width:0}
+.staff-choices label{display:flex;align-items:center;gap:10px;border:1px solid var(--border);border-radius:10px;margin:8px 0 0;padding:10px 12px;cursor:pointer}
+.staff-choices small{display:block;margin-top:2px}
+.staff-choices input{width:16px;height:16px;accent-color:var(--blue);flex:none;margin:0}
+.staff-choices label:has(input:checked){border-color:var(--blue);background:var(--tint)}
+.staff-auth{border-top:1px solid var(--border);margin-top:16px}
+@media(max-width:1100px){
+ .staff-roles{grid-template-columns:1fr}
+ .staff-role{padding:14px;gap:10px}
+}
+@media(max-width:540px){
+ .staff-role{display:grid;grid-template-columns:auto 1fr auto}
+ .staff-role div{display:contents}
+ .staff-role h2{margin:0;font-size:14px}
+ .staff-role i{width:30px;height:30px;border-radius:8px}
+ .staff-role div small{grid-row:2;grid-column:1/-1}
+ .staff-role strong{font-size:20px}
+}

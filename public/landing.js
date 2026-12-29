@@ -10,14 +10,19 @@ export function quote(prices,values){
 }
 
 export function calculator(site,picker,controls,home){
+  const layout=home?'shell block':'inside'
+  if(!picker)return `<section id="compare" class="${layout}"><h2>费用试算</h2><p class="note">当前账户暂无可试算的模型，请联系管理员。</p></section>`
   const query=new URLSearchParams(location.search)
+  const requested=query.get('model')
+  const unavailable=requested&&!Object.hasOwn(site.personal??site.models,requested)
   const fields=['输入 Token 总数','其中缓存命中','输出 Token 数'].map((s,i)=>{
     const value=query.get('v'+i)
     const initial=/^\d{1,10}$/.test(value)?Number(value):[1000000,200000,50000][i]
     return `<label>${s}<input id="v${i}" type="number" min="0" max="1000000000" step="1" value="${initial}" required></label>`
   }).join('')
-  return `<section id="compare" class="calc ${home?'shell block':'inside'}">
+  return `<section id="compare" class="calc ${layout}">
     <div class="row section-title"><div>${home?'<span class="eyebrow">PRICING</span>':''}<h2>${home?'同样的用量，费用差多少？':'费用试算'}</h2></div>${controls}</div>
+    ${unavailable?'<p class="note" role="status">链接中的模型暂不可用，已切换到下方所选模型。</p>':''}
     <div class="comparison box">
       <div class="usage"><div class="row"><label for="choose">模型</label><small>按同一时段比较</small></div>
         <select id="choose">${picker}</select>
@@ -25,7 +30,7 @@ export function calculator(site,picker,controls,home){
         <div class="presets"><span>用量示例</span><button data-case="chat">短对话</button><button data-case="context">长上下文</button><button data-case="write">长文生成</button></div>
       </div>
       <div class="quote-panel">
-        <div class="row"><span>${site.personal?'我的账户价':'良策 API 标准价'}</span><small id="quotePeriod"></small></div>
+        <div class="row"><span>${site.personal?'我的账户价':'平台标准价'}</span><small id="quotePeriod"></small></div>
         <strong id="estimate" aria-live="polite"></strong>
         <div class="bill-bar"><i id="ours"></i></div>
         <div class="row"><span>腾讯云官方目录价</span><b id="reference"></b></div>
@@ -33,7 +38,7 @@ export function calculator(site,picker,controls,home){
         <p id="difference"></p>
       </div>
     </div>
-    <div class="row source"><p>参考 <a href="${site.reference.url}" target="_blank" rel="noopener noreferrer">腾讯云 TokenHub 官方价目表 ↗</a> · ${site.reference.date} 核对。${site.demo?'当前为演示报价。':''}${site.personal?'本站单价已计入你的折扣。':'登录客户账户可查看折后试算。'}</p>
+    <div class="row source"><p>参考 <a href="${site.reference.url}" target="_blank" rel="noopener noreferrer">腾讯云 TokenHub 官方价目表 ↗</a> · ${site.reference.date} 核对。${site.personal?'本站单价已计入你的折扣。':'登录客户账户可查看折后试算。'}</p>
     ${home?'<a class="accent" id="pricingDetail" href="/pricing">查看单价明细 →</a>':''}</div>
   </section>`
 }
@@ -41,7 +46,7 @@ export function calculator(site,picker,controls,home){
 export function computeQuote(site,period){
   const id=$('#choose').value
   const values=[0,1,2].map(i=>$('#v'+i).valueAsNumber)
-  const our=quote((site.personal||site.models)[id][period],values)
+  const our=quote((site.personal??site.models)[id]?.[period],values)
   const other=quote(site.reference.models[id]?.[period],values)
   const diff=other-our,max=Math.max(1,our,other)
   const estimate=$('#estimate'),difference=$('#difference')

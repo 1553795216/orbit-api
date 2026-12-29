@@ -83,8 +83,8 @@ func optional(v any) int64 {
 
 type identity struct {
 	uid, discount, rpm, concurrency int64
-	name, pass, group               string
-	admin, self                     bool
+	name, pass, group, role         string
+	admin, super, self              bool
 	models                          []string
 }
 
@@ -99,7 +99,9 @@ func (d db) identity(s *server, sid string) identity {
 		m.uid = a["id"].(int64)
 		m.name = a["name"].(string)
 		m.pass = str(a["pass"])
-		m.admin = a["admin"] == int64(1)
+		m.role = roleName(a["admin"])
+		m.super = m.role == "superadmin"
+		m.admin = m.super || m.role == "admin"
 		m.self = a["self"] == int64(1)
 		m.discount = a["discount"].(int64)
 		m.rpm = a["rpm"].(int64)
@@ -129,38 +131,49 @@ func (s *server) console(w http.ResponseWriter, r *http.Request, action string, 
 	me := d.identity(s, sid)
 	if s.Email != nil {
 		switch action {
-		case "login", "apply", "email-send", "password-reset", "email-bind", "mfa", "mfa-start", "mfa-disable", "identity-options", "identity-policy":
+		case "login", "apply", "email-send", "password-reset", "email-bind", "mfa", "mfa-start", "mfa-disable":
 			return s.authAction(w, d, me, b, action, ip, sid)
 		case "auth-config":
-			v := d.one("SELECT registration,review FROM identity_policy")
-			v["preview"] = s.Email.preview
-			return v
+			return d.one("SELECT registration,review FROM identity_policy")
 		}
 	}
 	switch action {
+	case "identity-options", "identity-policy":
+		if action == "identity-options" {
+			b = nil
+		}
+		return s.identitySettings(d, me, b)
 	case "catalog":
 		return s.catalog(d, me)
 	case "status":
 		return s.status(d)
 	case "state":
 		if me.uid == 0 {
-			return Object{"demo": false}
+			return Object{}
 		}
 		return s.securityState(d, me, s.state(d, me))
 	case "login", "logout", "apply", "activate", "password":
 		return s.session(w, d, me, action, b, sid)
 	}
 	require(me.uid > 0, 401, "请重新登录")
-	if action == "history" {
+	switch action {
+	case "staff":
+		require(me.super, 403, "仅限超级管理员")
+		return staffList(d)
+	case "staff-create", "staff-edit", "staff-reset", "staff-access":
+		return s.changeStaff(d, me, sid, action, b)
+	case "history":
 		return history(d, me, b)
 	}
 	if me.admin {
 		switch action {
 		case "operations":
+			require(me.super, 403, "仅限超级管理员")
 			return operations(d, b)
 		case "attempts":
 			return Object{"rows": d.all("SELECT channel,ts,ms,status,result FROM attempts WHERE request=$1 ORDER BY rowid", label(b["id"], 40))}
 		case "sync":
+			require(me.super, 403, "仅限超级管理员")
 			channel := str(b["id"])
 			require(s.Channels[channel].balanceURL != "", 400, "该渠道未配置余额查询")
 			ok := s.syncBalance(ctx, channel)
@@ -175,6 +188,10 @@ func (s *server) console(w http.ResponseWriter, r *http.Request, action string, 
 	}
 	var result Object
 	s.tx(ctx, func(tx db) {
+		if me.admin {
+			require(me.super || allowOperator(action), 403, "仅限超级管理员")
+			me.lockAccess(tx, sid)
+		}
 		result = s.mutate(tx, me, action, b)
 	})
 	if _, has := result["notify"]; has {
@@ -182,12 +199,12 @@ func (s *server) console(w http.ResponseWriter, r *http.Request, action string, 
 		if action == "decide" {
 			msg = "开户申请未通过，如有疑问请联系管理员。"
 			if b["approve"] == true {
-				msg = "开户申请已通过，请登录 良策 API。"
+				msg = "开户申请已通过，请登录 " + s.platformName() + "。"
 			}
 		} else if action == "credit" && b["debit"] == true {
 			msg = "账户已办理退款扣减，请在控制台查看资金明细。"
 		}
-		s.Email.notify(str(result["notify"]), msg)
+		s.notify(str(result["notify"]), msg)
 		delete(result, "notify")
 	}
 	return result
@@ -196,11 +213,13 @@ func (s *server) session(w http.ResponseWriter, d db, me identity, action string
 	ok := Object{"ok": true}
 	var pass, name, stored string
 	var uid int64
+	var loginRole any
 	switch action {
 	case "login":
 		name = label(b["name"], 40)
-		a := d.one("SELECT id,pass,active FROM accounts WHERE name=$1", name)
+		a := d.one("SELECT id,pass,active,admin FROM accounts WHERE name=$1", name)
 		stored = str(a["pass"])
+		loginRole = a["admin"]
 		require(verify(b["pass"], stored) && a["active"] == int64(1), 401, "登录信息不正确或账户已停用")
 		uid = a["id"].(int64)
 	case "password":
@@ -219,13 +238,17 @@ func (s *server) session(w http.ResponseWriter, d db, me identity, action string
 	s.tx(d.ctx, func(tx db) {
 		switch action {
 		case "apply":
+			require(tx.one("SELECT registration FROM identity_policy FOR SHARE")["registration"] == true, 403, "暂未开放注册")
 			tx.exec("SELECT pg_advisory_xact_lock(728320171)")
 			require(tx.one("SELECT id FROM accounts WHERE lower(name)=lower($1)", name) == nil, 409, "该账户名已被使用")
 			require(tx.count("SELECT count(*) FROM applications") < 1000, 429, "申请队列已满")
 			tx.exec("INSERT INTO applications(name,pass,purpose,ts) VALUES($1,$2,$3,$4)", name, pass, label(b["purpose"], 200), now())
 			return
 		case "login":
-			require(tx.one("SELECT id FROM accounts WHERE id=$1 AND pass=$2 AND active=1 FOR UPDATE", uid, stored) != nil, 401, "请重新登录")
+			require(tx.one("SELECT id FROM accounts WHERE id=$1 AND pass=$2 AND active=1 AND admin=$3 AND name=$4 FOR UPDATE", uid, stored, loginRole, name) != nil, 401, "请重新登录")
+			if loginRole == superCode || loginRole == adminCode {
+				tx.exec("UPDATE accounts SET last_login_at=$1 WHERE id=$2", now(), uid)
+			}
 		case "logout":
 			tx.exec("DELETE FROM sessions WHERE digest=$1", sid)
 			return

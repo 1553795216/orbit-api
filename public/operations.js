@@ -3,12 +3,16 @@ export function operationsUI(ui){
   const {records,accountRows,effectiveDiscount,groupOf}=ui
   let days=7,group='channel',data
   const names={channels:'渠道管理',profit:'成本对账',risk:'消费风控',audit:'操作记录'}
-  const actions={group:'分组设置',membership:'分配客户',route:'路由规则',voucher:'签发充值码',redeem:'兑换入账',revoke:'撤销充值码',channel:'调整渠道',pricing:'变更定价','reset price':'恢复定价',balance:'同步余额','balance failed':'同步失败',cost:'核对成本',adjust:'资金变动',credit:'充值核实','reject payment':'拒绝付款',approve:'通过开户',decline:'拒绝开户',key:'创建密钥',cap:'密钥限制',enable:'启用密钥',disable:'停用密钥',policy:'客户策略',customer:'新增客户',invite:'重置邀请',resume:'启用客户',suspend:'停用客户',settle:'核对用量'}
+  const owner=()=>state().me?.role==='superadmin'
+  const actions={
+    'staff-create':'新增管理员','staff-edit':'编辑管理员','staff-enable':'启用管理员','staff-disable':'停用管理员','staff-reset':'重置管理员密码',
+    'cli-password-reset':'命令行重置密码',setup:'初始化平台',identity:'注册与安全',group:'分组设置',membership:'分配客户',route:'路由规则',voucher:'签发充值码',redeem:'兑换入账',revoke:'撤销充值码',channel:'调整渠道',pricing:'变更定价','reset price':'恢复定价',balance:'同步余额','balance failed':'同步失败',cost:'核对成本',adjust:'资金变动',credit:'充值核实','reject payment':'拒绝付款',approve:'通过开户',decline:'拒绝开户',key:'创建密钥',cap:'密钥限制',enable:'启用密钥',disable:'停用密钥',policy:'客户策略',customer:'新增客户',invite:'重置邀请',resume:'启用客户',suspend:'停用客户',settle:'核对用量'}
   const channelName=id=>esc(state().ops.list.find(c=>c.id===id)?.name||id||'未归属')
   const low=a=>a.low>0&&a.balance-a.held<=a.low
   const near=a=>a.dailyCap>0&&a.todayUsed>=a.dailyCap*.9
   // Both prices use the same 0.001 CNY per million rounding as the ledger.
   function priceRisk(discount,{models=state().models,channels=state().ops.list,account}={}){
+    if(!owner())return ''
     const scaled=(n,p)=>n===0?0:Math.max(1,Math.round(n*10*p))
     const allowed=groupOf(account)?.models
     for(const c of channels.filter(c=>c.enabled)){
@@ -29,7 +33,7 @@ export function operationsUI(ui){
     return ''
   }
   function preview(form,value){
-    if(!state().me?.admin||!['channel','pricing','policy'].includes(form?.id))return
+    if(!owner()||!['channel','pricing','policy'].includes(form?.id))return
     const params=body(form.id,Object.fromEntries(new FormData(form)),value)
     const account=form.id==='policy'?state().accounts.find(a=>a.id==value):null
     const discount=account?effectiveDiscount({...account,discount:Number(params.discount)}):state().accounts.reduce((n,a)=>a.active?Math.min(n,effectiveDiscount(a)):n,100)
@@ -64,17 +68,17 @@ export function operationsUI(ui){
   }
   function channels(){
     const s=state(),list=s.ops.list
-    return `<div class="channel-summary"><span>共 <b>${list.length}</b> 个渠道</span><span>可转发 <b>${list.filter(c=>c.enabled&&!c.paused&&!c.over).length}</b></span><span>需关注 <b>${s.ops.alerts}</b></span><span>今日成本与预占 <b>${currency(sum(list,'used'),4)}</b></span></div><div class="routes">${list.map(c=>{
+    return `<div class="channel-summary"><span>共 <b>${list.length}</b> 个渠道</span><span>可转发 <b>${list.filter(c=>c.enabled&&!c.paused&&!c.over).length}</b></span><span>需关注 <b>${s.ops.alerts}</b></span>${owner()?`<span>今日成本与预占 <b>${currency(sum(list,'used'),4)}</b></span>`:''}</div><div class="routes">${list.map(c=>{
       const status=!c.enabled?badge('已停用','gray'):c.paused?badge('暂停中','red'):c.over?badge('预算用尽','gold'):badge('已启用')
       const sync=c.canSync?btn('sync','同步余额','link',c.id):''
       const messages=[c.paused?'暂停至 '+time(c.cooldown).slice(5):'',c.warning?'低于或等于余额提醒线':'',c.available===0?'上游余额不可用':'',c.balanceError?'同步失败，保留上次结果':c.stale?'余额数据已过期':'',c.over?'今日预算已用完':''].filter(Boolean)
       return `<section class="card route">
         <div class="flex route-title"><i>${I('Server',20)}</i><div><h2>${esc(c.name)}</h2><small>${esc(c.id)}　/　优先级 ${c.priority}</small></div>${status}</div>
-        <div class="balance"><small>上游可用余额</small><strong>${c.balance==null?'—':currency(c.balance)}</strong>
+        ${owner()?`<div class="balance"><small>上游可用余额</small><strong>${c.balance==null?'—':currency(c.balance)}</strong>
         <small>${c.balanceAt?'更新于 '+time(c.balanceAt):c.canSync?'尚未同步':'未配置余额接口'}</small></div>
         <div class="bar"><i style="width:${c.budget?Math.min(100,100*c.used/c.budget):0}%"></i></div>
         <div class="flex"><small>今日成本含预占</small><b>${currency(c.used,4)} / ${c.budget?currency(c.budget):'不限'}</b></div>
-        <div class="flex"><small>基础成本比例</small><b>${c.factor}%</b></div>
+        <div class="flex"><small>基础成本比例</small><b>${c.factor}%</b></div>`:''}
         <div class="flex"><small>24 小时成功率 · 平均耗时</small><b>${ratio(c.recent.ok,c.recent.n)} · ${c.recent.n?c.recent.latency+' ms':'—'}</b></div>
         <div class="flex"><small>最近转发</small><b>${c.lastAt?time(c.lastAt).slice(5)+' · '+(c.lastStatus?'HTTP '+c.lastStatus:'连接异常'):'暂无记录'}</b></div>
         ${messages.length?'<p class="signal">'+messages.join(' · ')+'</p>':''}
@@ -82,7 +86,7 @@ export function operationsUI(ui){
           <div class="flex"><small>分组 / 模型范围</small><b>${c.groups.length?c.groups.length+' 个分组':'全部分组'} · ${Object.keys(c.mapping).length||'全部'} 模型</b></div>`:''}
         <div class="tools">${btn('channel','调整渠道','outline',c.id)}${s.groups?btn('route','路由规则','link',c.id):''}${sync}${btn('byChannel','调用日志','link',c.id)}</div>
       </section>`
-    }).join('')}</div><p class="opsnote">数字越小优先级越高，同级${s.groups?'按权重分配':'轮流使用'}。余额仅作提醒，日预算限制新请求。新增上游需在服务端配置地址与密钥。${s.demo?'当前为本地模拟余额。':'支持的渠道每 15 分钟同步余额。'}</p>`
+    }).join('')}</div><p class="opsnote">数字越小优先级越高，同级${s.groups?'按权重分配':'轮流使用'}。新增上游需在服务端配置地址与密钥。${owner()?'余额仅作提醒，日预算限制新请求。支持的渠道每 15 分钟同步余额。':''}</p>`
   }
   function groups(){
     const {groups,accounts}=state()
@@ -105,7 +109,7 @@ export function operationsUI(ui){
       '<div class="pair">'+field('每分钟请求','rpm','number',`min="1" max="1000000" value="${g?.rpm??s.rpm}"`)+
       field('最大并发','concurrency','number',`min="1" max="${s.ops.capacity.max}" value="${g?.concurrency??Math.min(s.concurrency,s.ops.capacity.max)}"`)+'</div>'+
       `<label>允许的模型（每行一个，留空开放全部）<textarea name="models" rows="5" placeholder="${esc(Object.keys(s.models)[0])}">${esc(g?.models.join('\n')||'')}</textarea></label>`+
-      '<p>请先核对折后售价和渠道采购成本。</p>','group','保存分组')
+      '<p>请先核对折后售价和模型范围。</p>','group','保存分组')
   }
   function routeDialog(id){
     const c=state().ops.list.find(c=>c.id===id)
@@ -146,25 +150,27 @@ export function operationsUI(ui){
       '<p class="opsnote">可用余额达到提醒线或今日消费及预占达到上限的 90% 时，管理员和客户首页都会提示。超过日限额的新请求将被拒绝，次日零点重置。<a href="#keys">设置密钥有效期与限频 →</a></p>'
   }
   function audit(){
-    return `<section class="card list">${table(['时间','操作人','操作','对象或变更内容'],data.audit.map(a=>tr([time(a.ts),esc(a.name),esc(actions[a.action]||a.action),'<div class="purpose">'+esc(a.target)+'</div>'])))}</section><p class="opsnote">显示最近 100 条操作记录。</p>`
+    return `<section class="card list">${table(['时间','操作人','操作','对象或变更内容'],data.audit.map(a=>tr([time(a.ts),esc(a.name)+(a.actor?' <small>#'+esc(a.actor)+'</small>':''),esc(actions[a.action]||a.action),'<div class="purpose">'+esc(a.target)+'</div>'])))}</section><p class="opsnote">显示最近 100 条操作记录。</p>`
   }
   function page(id){
     const active=id==='ops'?'channels':id
-    const desc={channels:'查看上游余额、可用性和近 24 小时的转发情况。',groups:'按分组分配模型权限、价格和调用上限。',profit:'核对采购成本，按渠道、客户或模型分析毛利。',audit:'追踪近期的账户、资金与渠道操作。',risk:'监控客户可用余额、消费上限与单价倒挂。'}
+    const desc={channels:'管理转发状态、渠道优先级和路由规则。',groups:'按分组分配模型权限、价格和调用上限。',profit:'核对采购成本，按渠道、客户或模型分析毛利。',audit:'追踪近期的账户、资金与渠道操作。',risk:'监控客户可用余额和消费上限。'}
     return title(names[active]||'客户分组',desc[active],btn('reload',I('RefreshCw',15)+'刷新','outline'))+
       ({channels,profit,risk,audit,groups})[active]()
   }
   function edit(c){
     popup('调整渠道 · '+esc(c.id),field('显示名称','name','text','value="'+esc(c.name)+'"')+
       '<label>转发状态'+select('enabled',[[1,'启用'],[0,'停用']],c.enabled)+'</label>'+
-      '<div class="pair">'+field('优先级','priority','number',`min="1" max="999" value="${c.priority}"`)+field('成本比例（%）','factor','number',`min="1" max="500" value="${c.factor}"`)+'</div>'+
-      optional('每日成本预算（元）','budget',c.budget)+optional('低余额提醒（元）','low',c.low)+
+      field('优先级','priority','number',`min="1" max="999" value="${c.priority}"`)+
+      (owner()?field('成本比例（%）','factor','number',`min="1" max="500" value="${c.factor}"`)+
+        optional('每日成本预算（元）','budget',c.budget)+optional('低余额提醒（元）','low',c.low):'')+
       (c.paused?'<label>故障暂停'+select('resume',[[0,'等待自动恢复'],[1,'立即恢复']])+'</label>':'')+
-      '<p>成本比例以模型的基础成本为准。预算和提醒填 0 表示关闭。停用最后一个渠道将暂停服务。</p>','channel','保存设置')
+      (owner()?'<p>成本比例以模型的基础成本为准。预算和提醒填 0 表示关闭。</p>':'')+'<p>停用最后一个渠道将暂停服务。</p>','channel','保存设置')
   }
+  const rateFields=()=>owner()?['price','cost']:['price']
   function pricing(model){
     const rates=state().models[model]
-    const sections=['peak','off'].map(p=>'<h3>'+(p==='peak'?'高峰':'空闲')+'</h3>'+['price','cost'].map(k=>
+    const sections=['peak','off'].map(p=>'<h3>'+(p==='peak'?'高峰':'空闲')+'</h3>'+rateFields().map(k=>
       '<small>'+(k==='price'?'标准售价':'基础成本')+'</small><div class="triple">'+rates[p][k].map((n,i)=>field(['命中','未命中','输出'][i],p+k+i,'number',`step="0.001" min="${i?0.001:0}" max="1000" value="${n}"`)).join('')+'</div>').join('')).join('')
     popup('模型定价',`<p>${esc(model)} · 元 / 百万 Tokens</p>`+sections+'<p>确认后立即更新公开报价和新请求，历史账单保持不变。</p>','pricing','确认更新')
   }
@@ -211,7 +217,7 @@ export function operationsUI(ui){
       const rates={}
       for(const p of ['off','peak']){
         rates[p]={}
-        for(const k of ['price','cost'])rates[p][k]=[0,1,2].map(i=>Number(b[p+k+i]))
+        for(const k of rateFields())rates[p][k]=[0,1,2].map(i=>Number(b[p+k+i]))
       }
       return {model:v,rates}
     }

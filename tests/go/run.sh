@@ -12,7 +12,6 @@ cleanup(){
   rm -rf "$work"
 }
 trap cleanup EXIT
-go build -o "$work/orbit" ./cmd/orbit
 pg=$(docker run --rm -d -e POSTGRES_PASSWORD="$pass" -p 127.0.0.1::5432 postgres:16-alpine)
 cache=$(docker run --rm -d -p 127.0.0.1::6379 redis:7-alpine redis-server --requirepass "$pass" --save '' --appendonly no)
 export DATABASE_URL="postgres://postgres:$pass@$(docker port "$pg" 5432)/postgres?sslmode=disable"
@@ -22,12 +21,14 @@ for i in $(seq 1 40); do
   sleep 1
 done
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout "$work/key.pem" -out "$work/cert.pem" -subj /CN=localhost -addext subjectAltName=IP:127.0.0.1 2>/dev/null
-if [ "${LEGACY:-}" = 1 ]; then
-  env -u DATABASE_URL -u REDIS_URL TEST_PG="$DATABASE_URL" TEST_REDIS="$REDIS_URL" node --test --test-timeout=12000 test.mjs
-fi
-if [ "${EMAIL_TEST:-}" = 1 ]; then
-  go build -tags orbitpreview -o "$work/preview" ./cmd/orbit
+if [ "${SETUP_TEST:-}" = 1 ]; then
+  go build -o "$work/orbit" ./cmd/orbit
+  go build -tags orbitmailtest -o "$work/mailtest" ./cmd/orbit
+  node tests/go/setup.mjs "$work"
+elif [ "${EMAIL_TEST:-}" = 1 ]; then
+  go build -tags orbitmailtest -o "$work/mailtest" ./cmd/orbit
   node tests/go/email.mjs "$work"
 else
+  go build -o "$work/orbit" ./cmd/orbit
   node tests/go/contract.mjs "$work"
 fi

@@ -28,7 +28,6 @@ const names=()=>Object.keys(S.models)
 const opts=()=>S.accounts.map(a=>[a.id,a.name])
 const models=()=>[['','全部模型'],...names().map(m=>[m,m])]
 const OFFICIAL='https://www.liangce.ai/'
-const brand='<a href="/" class="brand" aria-label="良策 API"><i class="brand-mark" aria-hidden="true"></i><strong class="brand-name">良策 API</strong></a>'
 const themeSwitch=()=>{
   const theme=OrbitTheme.theme()
   return `<div class="theme-switch" role="group" aria-label="切换外观">
@@ -50,6 +49,7 @@ OrbitTheme.onChange(syncAppearance)
 const states={ok:['成功','green'],pending:['调用中','blue'],failed:['失败','red'],review:['待核对','gold'],resolved:['已核对','blue']}
 
 const admin=()=>S.me?.admin
+const owner=()=>S.me?.role==='superadmin'
 const decode=data=>Object.fromEntries(new FormData(data))
 const sum=(arr,k)=>arr.reduce((a,b)=>a+(b[k]||0),0)
 
@@ -87,12 +87,15 @@ function login(){
     location.replace('/login')
     return
   }
+  const siteName=S.siteName||'良策 API'
+  document.title='设置登录密码 · '+siteName
+  const brand=`<a href="/" class="brand"><i class="brand-mark" aria-hidden="true"></i><strong class="brand-name">${esc(siteName)}</strong></a>`
   root.innerHTML=`<div class="auth"><header><div class="wrap">${brand}<div class="account">${themeSwitch()}</div></div></header><div class="card"><h1>设置登录密码</h1>
   <p>设置完成后即可进入开发者控制台。</p>
   <form id="activate">${passField('设置密码')}
   <p class="err"></p><button class="primary wide">激活账户 ${I('ArrowRight')}</button></form></div></div>`
 }
-const passField=(s,n='pass')=>`<label>${s}<input type="password" name="${n}" minlength="12" maxlength="128" required placeholder="至少 12 位" autocomplete="${s==='密码'||s==='当前密码'||n==='old'?'current-password':'new-password'}"></label>`
+const passField=(s,n='pass')=>`<label>${s}<input type="password" name="${n}" minlength="12" maxlength="128" required placeholder="至少 12 位" autocomplete="${s==='密码'||s==='当前密码'||n==='old'||n==='current'?'current-password':'new-password'}"></label>`
 const shell=workspace({state:()=>S,admin,I,esc,themeSwitch,popup,btn,copy,base})
 const page=shell.page
 const canIssue=()=>admin()||S.accounts[0]?.self
@@ -111,14 +114,15 @@ const tr=cells=>({cells})
 const ops=operationsUI({I,state:()=>S,api,render,goLogs,title,btn,table,tr,badge,esc,time,currency,exact,sum,select,field,popup,toast,unit,
   records,accountRows,effectiveDiscount,groupOf})
 const column=v=>admin()?[v]:[]
+const privateColumn=v=>owner()?[v]:[]
 const board=dashboard({state:()=>S,admin,esc,I,time,num,currency,sum,btn,table,tr,copy,addKey,base,alerts:ops.alerts})
 function logs(rows,short=false){
   if(short)return table(['模型',admin()?'客户':'密钥名称','Tokens','费用','状态','时间'],rows.map(c=>tr([
     board.model(c.model),admin()?acc(c.uid):keyName(c.kid),num(c.input+c.output),currency(c.bill,4),badge(...states[c.state]),btn('detail',time(c.ts).slice(11)+' '+I('ChevronRight',13),'when',c.id)
   ])))
-  return table(['调用时间',...column('客户'),'密钥名称','模型','Token 用量','消费金额',...column('成本核对'),'耗时','状态',''],rows.map(c=>tr([
+  return table(['调用时间',...column('客户'),'密钥名称','模型','Token 用量','消费金额',...privateColumn('成本核对'),'耗时','状态',''],rows.map(c=>tr([
     time(c.ts),...column(acc(c.uid)),keyName(c.kid),board.model(c.model,true),num(c.input+c.output),currency(c.bill,6),
-    ...column(['ok','resolved'].includes(c.state)?(c.actual==null?'预估':'已核对'):'—'),(c.ms/1000).toFixed(2)+' s',badge(...states[c.state]),btn('detail','详情','link',c.id)])))
+    ...privateColumn(['ok','resolved'].includes(c.state)?(c.actual==null?'预估':'已核对'):'—'),(c.ms/1000).toFixed(2)+' s',badge(...states[c.state]),btn('detail','详情','link',c.id)])))
 }
 function home(){return board.home(logs(H.rows.slice(0,5),true))}
 function analytics(){
@@ -181,7 +185,7 @@ function customers(){
       `<span class="table-name"><b>${esc(a.name.slice(0,1).toUpperCase())}</b>${esc(a.name)}</span>${a.email?'<small class="membership">'+esc(a.email)+'</small>':''}${a.group?'<small class="membership">'+esc(a.group)+'</small>':''}`,
       currency(a.balance,4),currency(a.held,4),effectiveDiscount(a)+'%',keyCounts.get(a.id)||0,
       !a.active?badge('已停用','gray'):a.activated?badge('已激活'):badge('待激活','gold'),
-      tools(btn('policy','定价与权限','link',a.id),btn('credit','入账','link',a.id),a.active?btn('addKey','发密钥','link',a.id):'',a.email||a.mfa?'':btn('invite',a.activated?'重置邀请':'重新邀请','link',a.id),btn('access',a.active?'停用':'启用','link',a.id))
+      tools(btn('policy','定价与权限','link',a.id),owner()?btn('credit','入账','link',a.id):'',a.active?btn('addKey','发密钥','link',a.id):'',a.email||a.mfa?'':btn('invite',a.activated?'重置邀请':'重新邀请','link',a.id),btn('access',a.active?'停用':'启用','link',a.id))
     ]),S.security?'搜索名称、邮箱或分组':'搜索客户名称或分组',[['enabled','已激活'],['waiting','待激活'],['disabled','已停用']])
 }
 function wallet(){
@@ -206,19 +210,19 @@ function historyPage(){
   return title('调用日志','北京时间 · 点击详情查看计费依据、缓存命中量和请求编号。',btn('export',I('Download')+'导出 CSV','outline'))+
     `<section class="card list"><form class="tools" id="filters">
     ${admin()?select('uid',[['','全部客户'],...opts()],filters.uid):''}
-    ${admin()?select('channel',[['','全部渠道'],...S.ops.list.map(c=>[c.id,c.name])],filters.channel)+select('unmatched',[['','全部对账状态'],['1','待核对成本']],filters.unmatched):''}
+    ${admin()?select('channel',[['','全部渠道'],...S.ops.list.map(c=>[c.id,c.name])],filters.channel):''}${owner()?select('unmatched',[['','全部对账状态'],['1','待核对成本']],filters.unmatched):''}
     ${select('kid',[['','全部密钥'],...S.keys.map(k=>[k.id,k.mask?k.name+' · '+k.mask.slice(-5):k.name])],filters.kid)}
     ${select('model',models(),filters.model)}${select('state',[['','全部状态'],...Object.entries(states).map(([k,v])=>[k,v[0]])],filters.state)}
     <input aria-label="起始日期" type="date" name="from" value="${esc(filters.from)}">至<input aria-label="结束日期" type="date" name="to" value="${esc(filters.to)}">
     <input name="id" aria-label="请求编号" placeholder="请求编号" value="${esc(filters.id)}"><span class="actions"><button class="primary">查询</button>${btn('reset','重置','link')}</span></form>
-    <div class="summary"><span>调用 <b>${num(st.n)}</b></span><span>Tokens <b>${num(st.tokens)}</b></span><span>消费 <b>${exact(st.bill)}</b></span>${admin()?'<span>上游成本（含预估） <b>'+exact(st.cost)+'</b></span>':''}</div>
+    <div class="summary"><span>调用 <b>${num(st.n)}</b></span><span>Tokens <b>${num(st.tokens)}</b></span><span>消费 <b>${exact(st.bill)}</b></span>${owner()?'<span>上游成本（含预估） <b>'+exact(st.cost)+'</b></span>':''}</div>
     ${logs(H.rows)}<div class="pager">${offset?btn('prev','上一页','outline'):''} 第 ${1+offset/15} 页 ${offset+15<st.n?btn('next','下一页','outline'):''}</div></section>`
 }
 function prices(){
   return title(admin()?'模型定价':'模型价格','单位为人民币元 / 百万 Tokens，按照请求开始时的价格结算。',docsLink)+
-  records(names().map(m=>({item:m,match:m})),['模型','时段','缓存命中输入','未命中输入','输出',...column('基础成本（命中 / 未命中 / 输出）'),...column('操作')],m=>['peak','off'].map(k=>{
+  records(names().map(m=>({item:m,match:m})),['模型','时段','缓存命中输入','未命中输入','输出',...privateColumn('基础成本（命中 / 未命中 / 输出）'),...column('操作')],m=>['peak','off'].map(k=>{
     const r=S.models[m][k]
-    return tr([board.model(m,true)+copy(m),(k==='peak'?'高峰':'空闲')+(S.peak===(k==='peak')?'　'+badge('当前'):''),...r.price.map(v=>'¥'+v),...column(r.cost?.join(' / ')),...column(k==='peak'?btn('pricing','调整定价','link',m):S.overrides?.includes(m)?btn('resetPrice','恢复文件价','link',m):'文件定价')])
+    return tr([board.model(m,true)+copy(m),(k==='peak'?'高峰':'空闲')+(S.peak===(k==='peak')?'　'+badge('当前'):''),...r.price.map(v=>'¥'+v),...privateColumn(r.cost?.join(' / ')),...column(k==='peak'?btn('pricing','调整定价','link',m):!owner()?'':S.overrides?.includes(m)?btn('resetPrice','恢复文件价','link',m):'文件定价')])
   }),'搜索模型名称')+`<section class="card prose"><h2>计费说明</h2>
   <p>周一至周五 09:00–12:00、14:00–18:00 为高峰时段（北京时间，扣除平台配置的节假日）。</p>
   <p>客户价格已包含账户折扣，按每百万 Tokens 保留三位小数，非零单价最低为 0.001 元。</p>
@@ -237,14 +241,20 @@ function docs(){
   <h2>3　发送请求</h2><div class="codebox"><pre>${esc(example)}</pre>${copy(example)}</div>
   <p>支持文本、函数调用、stream 流式响应。max_tokens 默认 4096，最大 65536。请求体上限 512 KiB。每客户每分钟 ${S.rpm} 次，最多 ${S.concurrency} 个同时请求。</p>
   <p>401 请检查密钥，402 请检查余额或额度，403 请检查模型权限，429 请降低频率。上游异常请保留 X-Request-Id 并联系管理员。</p>
-  ${S.demo?'<p class="warn">本地演示仅返回固定测试回复，账单为模拟数据。</p>':''}</section>`
+  </section>`
 }
 const panels=['ops','risk','profit','groups','audit']
-let security
-const pages={home,analytics,customers,keys,wallet,prices,history:historyPage,docs,profile:()=>shell.profile()+(S.security?security.profile():''),identity:()=>security.identity()}
+let security,staff
+const pages={home,analytics,customers,keys,wallet,prices,history:historyPage,docs,profile:()=>shell.profile()+(S.security?security.profile():''),identity:()=>security.identity(),staff:()=>staff.page()}
 async function render(){
   const v=++version
-  if(location.hash.startsWith('#activate=')){login();return}
+  if(location.hash.startsWith('#activate=')){
+    const {siteName}=await api('catalog')
+    if(v!==version)return
+    S={siteName}
+    login()
+    return
+  }
   const data=await api('state')
   if(v!==version)return
   S=data
@@ -252,10 +262,16 @@ async function render(){
   const correct=admin()?'/admin':'/console'
   if(location.pathname!==correct){location.replace(correct+location.hash);return}
   const p=page()
-  if(S.security&&!security){
+  if((S.security||p==='identity')&&!security){
     const {securityUI}=await import('./security.js')
     if(v!==version)return
     security=securityUI({api,esc,btn,table,tr,badge,time,popup,passField,toast,state:()=>S})
+  }
+  if(p==='staff'){
+    const [{staffUI},{rows}]=await Promise.all([import('./staff.js'),api('staff')])
+    if(v!==version)return
+    S.staff=rows
+    staff=staffUI({state:()=>S,I,esc,btn,badge,title,records,tr,popup,time,passField})
   }
   if(p==='identity'){
     const options=await api('identity-options')
@@ -278,7 +294,7 @@ async function render(){
   keyById=new Map(S.keys.map(k=>[k.id,k]))
   keyCounts=new Map()
   for(const k of S.keys)keyCounts.set(k.uid,(keyCounts.get(k.uid)||0)+1)
-  document.title=shell.title(p)+' · 良策 API'
+  document.title=shell.title(p)+' · '+(S.siteName||'良策 API')
   root.innerHTML=shell.header(p)+`<main class="wrap page-${p}">${panels.includes(p)?ops.page(p):pages[p]()}</main>
     <footer class="wrap"><span>© ${S.today.slice(0,4)} 深圳市依然电商科技有限公司</span><div class="foot-links">${appearanceSelect()}<a href="${OFFICIAL}" target="_blank" rel="noopener noreferrer">良策官网 ${I('ArrowUpRight',13)}</a></div></footer>`
   shell.mounted()
@@ -296,15 +312,16 @@ async function detail(c){
   if(admin()){
     const attempts=await api('attempts',{id:c.id})
     if(!admin()||selected!==c.id)return
-    rows.push(['上游渠道',ops.channelName(c.channel)],['预估成本',exact(c.cost)],['实际成本',c.actual==null?'未核对':exact(c.actual)],
+    rows.push(['上游渠道',ops.channelName(c.channel)])
+    if(owner())rows.push(['预估成本',exact(c.cost)],['实际成本',c.actual==null?'未核对':exact(c.actual)],
       ['计费单价（命中 / 未命中 / 输出）',JSON.parse(c.rates).price.join(' / ')],['成本单价',JSON.parse(c.rates).cost.join(' / ')])
     if(c.costRef)rows.push(['成本凭证',esc(c.costRef)])
-    if(['ok','resolved'].includes(c.state))rows.push([c.actual==null?'预估毛利':'毛利',exact(c.bill-(c.actual??c.cost))])
+    if(owner()&&['ok','resolved'].includes(c.state))rows.push([c.actual==null?'预估毛利':'毛利',exact(c.bill-(c.actual??c.cost))])
     for(const t of attempts.rows)rows.push([ops.channelName(t.channel),[t.status||'无响应',{ok:'成功',rejected:'已拒绝',unknown:'待核实'}[t.result],t.ms+' ms'].join(' · ')])
   }
   if(c.upstream)rows.push(['上游编号',esc(c.upstream)+copy(c.upstream)])
   if(c.ref)rows.push(['核对凭证',esc(c.ref)])
-  popup('调用详情',rows.map(([s,t])=>`<p class="flex">${s}<b>${t}</b></p>`).join('')+(admin()&&c.state==='review'?btn('review','核对用量','primary wide',c.id):'')+(admin()&&c.actual==null&&['ok','resolved'].includes(c.state)?btn('costs','录入实际成本','primary wide',c.id):''))
+  popup('调用详情',rows.map(([s,t])=>`<p class="flex">${s}<b>${t}</b></p>`).join('')+(owner()&&c.state==='review'?btn('review','核对用量','primary wide',c.id):'')+(owner()&&c.actual==null&&['ok','resolved'].includes(c.state)?btn('costs','录入实际成本','primary wide',c.id):''))
 }
 function keyFields(k={}){
   return field('每分钟请求上限（0 表示沿用账户上限）','rpm','number',`min="0" max="${S.rpm}" value="${k.rpm||0}"`)+
@@ -329,6 +346,7 @@ async function action(a,v,el){
     return
   }
   selected=v
+  if(a.startsWith('staff-')&&owner())return staff.dialog(a,v)
   if(a==='copy'){
     try{await navigator.clipboard.writeText(v);toast('已复制')}
     catch{popup('请手动复制','<code>'+esc(v)+'</code>')}
@@ -337,14 +355,8 @@ async function action(a,v,el){
   if(a==='close')return modal.close()
   if(a==='appearance'){OrbitTheme.choose(v);return}
   if(a==='account'){
-    popup(esc(S.me.name),`<a class="btn outline wide" href="#profile">${I('Settings')}个人设置</a><p>${admin()?'平台管理员':'客户账户'} · ${S.demo?'本地演示，重启后数据清空':'良策 API'}</p>
-    ${S.demo?btn('switch',admin()?'体验客户端':'体验管理端','wide outline'):btn('password','修改密码','wide outline')}${btn('logout','退出登录','wide primary')}`);return
-  }
-  if(a==='switch'){
-    const role=admin()?'console':'admin'
-    await api('demo',{role})
-    location.assign('/'+role)
-    return
+    popup(esc(S.me.name),`<a class="btn outline wide" href="#profile">${I('Settings')}个人设置</a><p>${shell.accountRole()} · ${esc(S.siteName||'良策 API')}</p>
+    ${btn('password','修改密码','wide outline')}${btn('logout','退出登录','wide primary')}`);return
   }
   if(a==='logout'){await api('logout');location.assign('/');return}
   if(a==='voucher')return popup('签发充值兑换码',ownerField('')+amount('面额（元）')+field('唯一付款单号','ref')+
@@ -401,7 +413,7 @@ async function exportLog(){
   if(stats.n>5000)throw Error('超过 5000 条，请缩小筛选日期或选择密钥')
   if(!rows.length)throw Error('没有可导出的调用')
   const cells=row=>row.map(x=>'"'+String(x??'').replace(/"/g,'""').replace(/^(\s*[=+@-])/,"'$1")+'"').join(',')
-  const csv=[cells(Object.keys(rows[0])),...rows.map(r=>cells(Object.values({...r,ts:time(r.ts),bill:r.bill/unit,hold:r.hold/unit,...(admin()?{cost:r.cost/unit,actual:r.actual==null?'':r.actual/unit}:{})})))].join('\r\n')
+  const csv=[cells(Object.keys(rows[0])),...rows.map(r=>cells(Object.values({...r,ts:time(r.ts),bill:r.bill/unit,hold:r.hold/unit,...(owner()?{cost:r.cost/unit,actual:r.actual==null?'':r.actual/unit}:{})})))].join('\r\n')
   const link=document.createElement('a')
   link.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}))
   link.download='orbit-'+S.today+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
@@ -410,6 +422,14 @@ async function submit(form){
   // 表单里有 name="id" 的输入框时会遮蔽 form.id 属性，这里读取特性值。
   const b=decode(form),a=form.getAttribute('id')
   if(a==='filters')return goLogs(b)
+  if(a.startsWith('staff-')&&owner()){
+    await api(a,staff.body(a,b,selected))
+    form.reset()
+    modal.close()
+    if(a==='staff-create'){search='';listStatus='';listPage=0}
+    toast({'staff-create':'管理员已创建','staff-edit':'管理员信息已更新','staff-reset':'密码已重置','staff-access':'账户状态已更新'}[a])
+    return render()
+  }
   if(a==='identity-policy'){b.registration=b.registration==='true';b.review=b.review==='true'}
   if(a==='paid'||a==='reject'){
     await api('reconcile',{id:selected,confirm:a==='paid'})
@@ -443,6 +463,9 @@ async function submit(form){
   else toast('操作成功')
   await render()
 }
+modal.addEventListener('close',()=>{
+  if(!modal.open&&modal.querySelector('form[id^="staff-"]'))modal.replaceChildren()
+})
 document.addEventListener('submit',async e=>{
   e.preventDefault()
   const el=e.target.querySelector('button:not([type="button"])')

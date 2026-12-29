@@ -48,3 +48,16 @@ CREATE INDEX IF NOT EXISTS login_events_age ON login_events(ts);
 CREATE TABLE IF NOT EXISTS recovery_codes(
  uid bigint REFERENCES accounts(id),digest text NOT NULL, PRIMARY KEY(uid,digest)
 );
+
+-- One row survives restarts. Once installed, deleting an account cannot reopen setup.
+CREATE TABLE IF NOT EXISTS installation (
+ singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
+ installed_at bigint,
+ site_name text NOT NULL DEFAULT '良策 API',
+ contact_email text,
+ token_hash text,
+ token_expires bigint,
+ CHECK(installed_at IS NULL OR (token_hash IS NULL AND token_expires IS NULL))
+);
+INSERT INTO installation(singleton) VALUES(true) ON CONFLICT DO NOTHING;
+INSERT INTO identity_policy(fingerprint) VALUES('') ON CONFLICT DO NOTHING;

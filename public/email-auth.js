@@ -1,5 +1,5 @@
 // Only loaded on the Go service's email sign-in and registration pages.
-export async function mountAuth(root,{api,E,icon}){
+export async function mountAuth(root,{api,E,icon,siteName='良策 API'}){
   const cfg=await api('auth-config')
   let email='',challenge='',reset
   const login=location.pathname==='/login'
@@ -19,8 +19,8 @@ export async function mountAuth(root,{api,E,icon}){
   const modes={password:'密码登录',code:'验证码登录',legacy:'原账户登录',forgot:'找回密码',reset:'设置新密码',register:'注册开发者账户',mfa:'双重验证'}
   let mode=reset?'reset':login?'password':'register'
   function card(title,content){
-    root.innerHTML=`<div class="box email-box"><div class="auth-logo"><img width="33" height="33" src="/mark.svg" alt="">良策 API</div><h2>${title}</h2>${content}
-      ${cfg.preview?'<div class="sand">本机测试环境 · 验证邮件仅投递到测试信箱</div>':''}</div>`
+    root.innerHTML=`<div class="box email-box"><div class="auth-logo"><img width="33" height="33" src="/mark.svg" alt="">${E(siteName)}</div><h2>${title}</h2>${content}
+      </div>`
   }
   function complete(title,body){
     card(title,`<p>${body}</p><a class="button solid" href="/login">返回登录</a>`)
