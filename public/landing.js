@@ -25,7 +25,7 @@ export function calculator(site,picker,controls,home){
         <div class="presets"><span>用量示例</span><button data-case="chat">短对话</button><button data-case="context">长上下文</button><button data-case="write">长文生成</button></div>
       </div>
       <div class="quote-panel">
-        <div class="row"><span>${site.personal?'我的账户价':'Orbit 标准价'}</span><small id="quotePeriod"></small></div>
+        <div class="row"><span>${site.personal?'我的账户价':'良策 API 标准价'}</span><small id="quotePeriod"></small></div>
         <strong id="estimate" aria-live="polite"></strong>
         <div class="bill-bar"><i id="ours"></i></div>
         <div class="row"><span>腾讯云官方目录价</span><b id="reference"></b></div>

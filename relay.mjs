@@ -14,7 +14,7 @@ export function usage(u){
 }
 
 export function simulated(body){
-  const msg='Orbit API 本地演示已连通。此回复由测试服务生成，未调用真实模型。'
+  const msg='良策 API 本地演示已连通。此回复由测试服务生成，未调用真实模型。'
   const data={id:'demo-'+Date.now(),object:'chat.completion',created:Math.floor(Date.now()/1000),model:body.model}
   const stats={prompt_tokens:12,prompt_cache_hit_tokens:0,completion_tokens:22,total_tokens:34}
   const choice={index:0,finish_reason:'stop',message:{role:'assistant',content:msg}}

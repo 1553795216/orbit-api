@@ -190,6 +190,6 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
     timer.unref()
     server.on('close',()=>clearInterval(timer))
   }
-  server.listen(port,demo?'127.0.0.1':env.HOST||'127.0.0.1',()=>console.log(demo?'本机模拟环境 http://127.0.0.1:'+port:'Orbit API 已启动 '+origin))
+  server.listen(port,demo?'127.0.0.1':env.HOST||'127.0.0.1',()=>console.log(demo?'本机模拟环境 http://127.0.0.1:'+port:'良策 API 已启动 '+origin))
   for(const s of ['SIGINT','SIGTERM'])process.on(s,()=>server.close(()=>{store.db.close();process.exit(0)}))
 }

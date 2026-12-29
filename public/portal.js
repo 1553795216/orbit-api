@@ -13,7 +13,7 @@ let site,ids,model,period,lang='cURL',timer,paintStatus,hotOnly=false
 let modelView=(()=>{try{return localStorage.getItem('orbit.modelView')==='detailed'?'detailed':'compact'}catch{return 'compact'}})()
 const links={'/':'首页','/models':'模型广场','/pricing':'价格','/playground':'在线调试','/docs':'开发文档','/#status':'服务状态'}
 const OFFICIAL='https://www.liangce.ai/'
-const brand='<a href="/" class="wordmark" aria-label="良策 AI · Orbit API"><i class="brand-mark" aria-hidden="true"></i><strong>良策 AI</strong><span class="brand-product">Orbit API</span></a>'
+const brand='<a href="/" class="wordmark" aria-label="良策 API"><i class="brand-mark" aria-hidden="true"></i><strong>良策 API</strong></a>'
 const button=(href,text,type='solid')=>`<a class="button ${type}" href="${href}">${text}</a>`
 const copy=text=>`<button class="copy" data-copy="${E(text)}" aria-label="复制">${icon('Copy',16)}</button>`
 const byId=new Map(catalog.map(o=>[o.id,o]))
@@ -79,7 +79,7 @@ function footer(){
   return `<footer><div class="shell"><div class="row footer-main">${brand}
     <div class="actions footer-links"><a href="/docs">开发文档</a><a href="/login">账户登录</a><a href="/admin">管理入口</a>
     <a class="official" href="${OFFICIAL}" target="_blank" rel="noopener noreferrer">良策官网 ${icon('ArrowUpRight',14)}</a>${appearanceSelect()}</div></div>
-    <div class="row footer-credits"><span>© ${new Date().getFullYear()} 深圳市依然电商科技有限公司</span><span>${site.demo?'本地演示 · 模拟数据及模型回复':'Orbit API · 腾讯云 TokenHub 全系模型'}</span></div></div></footer>`
+    <div class="row footer-credits"><span>© ${new Date().getFullYear()} 深圳市依然电商科技有限公司</span><span>${site.demo?'本地演示 · 模拟数据及模型回复':'良策 API · 腾讯云 TokenHub 全系模型'}</span></div></div></footer>`
 }
 function viewSwitch(){
   return `<div class="view-switch" role="group" aria-label="排布方式">
@@ -296,7 +296,7 @@ function playground(){
 }
 function login(isRegister){
   const demo=site.demo?`<div class="sand"><small>本地演示 · 不消耗真实额度</small><div class="actions"><button data-role="console">体验客户端 ${icon('ArrowRight',14)}</button><button data-role="admin">体验管理端 ${icon('ArrowRight',14)}</button></div></div>`:''
-  return `<section class="signin"><div class="box">${brand}<h2>${isRegister?'申请开发者账户':'登录 Orbit API'}</h2>
+  return `<section class="signin"><div class="box">${brand}<h2>${isRegister?'申请开发者账户':'登录 良策 API'}</h2>
   <form id="${isRegister?'apply':'login'}"><label>账户名<input required name="name" maxlength="40" placeholder="${isRegister?'4–40 位字母、数字或 . _ -':'输入账户名'}" autocomplete="username"></label>
   <label>密码<input type="password" required name="pass" minlength="12" maxlength="128" placeholder="至少 12 位" autocomplete="${isRegister?'new-password':'current-password'}"></label>
   ${isRegister?'<label>应用场景<textarea name="purpose" rows="2" maxlength="200" required placeholder="简述用途，勿填写敏感信息"></textarea></label>':''}
@@ -487,7 +487,7 @@ async function init(){
   const id=new URLSearchParams(location.search).get('model')
   model=ids.includes(id)?id:ids[0]
   const view={'/':home,'/models':models,'/pricing':pricing,'/docs':docs,'/playground':playground,'/login':()=>login(false),'/register':()=>login(true)}
-  if(path!=='/')document.title=(links[path]||(path==='/register'?'申请账户':'登录'))+' · Orbit API'
+  if(path!=='/')document.title=(links[path]||(path==='/register'?'申请账户':'登录'))+' · 良策 API'
   dom.innerHTML=header()+'<main class="'+(path==='/'?'landing':'shell inner')+'">'+view[path]()+'</main>'+footer()
   OrbitTheme.onChange(syncAppearance)
   syncAppearance()

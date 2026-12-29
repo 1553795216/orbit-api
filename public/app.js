@@ -23,7 +23,7 @@ const names=()=>Object.keys(S.models)
 const opts=()=>S.accounts.map(a=>[a.id,a.name])
 const models=()=>[['','全部模型'],...names().map(m=>[m,m])]
 const OFFICIAL='https://www.liangce.ai/'
-const brand='<a href="/" class="brand" aria-label="良策 AI · Orbit API"><i class="brand-mark" aria-hidden="true"></i><strong class="brand-name">良策 AI</strong><span class="brand-sub">Orbit API</span></a>'
+const brand='<a href="/" class="brand" aria-label="良策 API"><i class="brand-mark" aria-hidden="true"></i><strong class="brand-name">良策 API</strong></a>'
 const themeSwitch=()=>{
   const theme=OrbitTheme.theme()
   return `<div class="theme-switch" role="group" aria-label="切换外观">
@@ -284,7 +284,7 @@ async function render(){
     if(v!==version)return
     H=h
   }
-  document.title=choices[p]+' · Orbit API'
+  document.title=choices[p]+' · 良策 API'
   root.innerHTML=header(p)+(p==='home'?home():`<main class="wrap">${pages[p]()}</main>`)+
   `<footer class="wrap"><span>© ${S.today.slice(0,4)} 深圳市依然电商科技有限公司</span><div class="foot-links"><a href="${OFFICIAL}" target="_blank" rel="noopener noreferrer">良策官网 ${I('ArrowUpRight',13)}</a>${appearanceSelect()}<a href="/">返回首页 ${I('ArrowUpRight',14)}</a></div></footer>`
   syncAppearance()
@@ -332,7 +332,7 @@ async function action(a,v,el){
   if(a==='close')return modal.close()
   if(a==='appearance'){OrbitTheme.choose(v);return}
   if(a==='account'){
-    popup(esc(S.me.name),`<p>${admin()?'平台管理员':'客户账户'} · ${S.demo?'本地演示，重启后数据清空':'Orbit API'}</p>
+    popup(esc(S.me.name),`<p>${admin()?'平台管理员':'客户账户'} · ${S.demo?'本地演示，重启后数据清空':'良策 API'}</p>
     ${S.demo?btn('switch',admin()?'体验客户端':'体验管理端','wide outline'):btn('password','修改密码','wide outline')}${btn('logout','退出登录','wide primary')}`);return
   }
   if(a==='switch'){
