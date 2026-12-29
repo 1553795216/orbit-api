@@ -8,3 +8,7 @@ rates.json
 node_modules/
 
 *.dump
+
+# Local Go builds
+/orbit
+/orbit.exe

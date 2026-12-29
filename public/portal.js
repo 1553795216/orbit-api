@@ -295,6 +295,7 @@ function playground(){
   <section class="box output"><div class="row"><h3>模型响应</h3><small id="elapsed"></small></div><pre id="answer">等待发送请求…</pre><code id="usage"></code></section></div>`
 }
 function login(isRegister){
+  if(site.emailAuth)return '<section class="signin" id="auth-panel" aria-live="polite"></section>'
   const demo=site.demo?`<div class="sand"><small>本地演示 · 不消耗真实额度</small><div class="actions"><button data-role="console">体验客户端 ${icon('ArrowRight',14)}</button><button data-role="admin">体验管理端 ${icon('ArrowRight',14)}</button></div></div>`:''
   return `<section class="signin"><div class="box">${brand}<h2>${isRegister?'申请开发者账户':'登录 良策 API'}</h2>
   <form id="${isRegister?'apply':'login'}"><label>账户名<input required name="name" maxlength="40" placeholder="${isRegister?'4–40 位字母、数字或 . _ -':'输入账户名'}" autocomplete="username"></label>
@@ -489,6 +490,10 @@ async function init(){
   const view={'/':home,'/models':models,'/pricing':pricing,'/docs':docs,'/playground':playground,'/login':()=>login(false),'/register':()=>login(true)}
   if(path!=='/')document.title=(links[path]||(path==='/register'?'申请账户':'登录'))+' · 良策 API'
   dom.innerHTML=header()+'<main class="'+(path==='/'?'landing':'shell inner')+'">'+view[path]()+'</main>'+footer()
+  if($('#auth-panel')){
+    const {mountAuth}=await import('./email-auth.js')
+    await mountAuth($('#auth-panel'),{api,E,icon})
+  }
   OrbitTheme.onChange(syncAppearance)
   syncAppearance()
   if(path==='/'){

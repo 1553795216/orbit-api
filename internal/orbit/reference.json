@@ -1,0 +1,595 @@
+{
+  "reference": {
+    "url": "https://cloud.tencent.com/document/product/1823/130055",
+    "date": "2026-12-24",
+    "models": {
+      "hy4-flash": {
+        "off": [
+          0.02,
+          0.5,
+          2
+        ],
+        "peak": [
+          0.02,
+          0.5,
+          2
+        ]
+      },
+      "hy4": {
+        "off": [
+          0.3,
+          6,
+          18
+        ],
+        "peak": [
+          0.3,
+          6,
+          18
+        ]
+      },
+      "hy3": {
+        "off": [
+          0.25,
+          1,
+          4
+        ],
+        "peak": [
+          0.25,
+          1,
+          4
+        ]
+      },
+      "hy-mt3-pro": {
+        "off": [
+          0.5,
+          0.5,
+          2
+        ],
+        "peak": [
+          0.5,
+          0.5,
+          2
+        ]
+      },
+      "hy-mt2-pro": {
+        "off": [
+          0.5,
+          0.5,
+          2
+        ],
+        "peak": [
+          0.5,
+          0.5,
+          2
+        ]
+      },
+      "hy-mt3-plus": {
+        "off": [
+          0.5,
+          0.5,
+          2
+        ],
+        "peak": [
+          0.5,
+          0.5,
+          2
+        ]
+      },
+      "hy-mt2-plus": {
+        "off": [
+          0.5,
+          0.5,
+          2
+        ],
+        "peak": [
+          0.5,
+          0.5,
+          2
+        ]
+      },
+      "hy-mt3-lite": {
+        "off": [
+          0.3,
+          0.3,
+          1.2
+        ],
+        "peak": [
+          0.3,
+          0.3,
+          1.2
+        ]
+      },
+      "hy-mt2-lite": {
+        "off": [
+          0.3,
+          0.3,
+          1.2
+        ],
+        "peak": [
+          0.3,
+          0.3,
+          1.2
+        ]
+      },
+      "hunyuan-role-latest": {
+        "off": [
+          2.4,
+          2.4,
+          9.6
+        ],
+        "peak": [
+          2.4,
+          2.4,
+          9.6
+        ]
+      },
+      "hy-role": {
+        "off": [
+          2.4,
+          2.4,
+          9.6
+        ],
+        "peak": [
+          2.4,
+          2.4,
+          9.6
+        ]
+      },
+      "deepseek-v4.1-flash-economy": {
+        "off": [
+          0.016,
+          0.8,
+          3.2
+        ],
+        "peak": [
+          0.032,
+          1.6,
+          6.4
+        ]
+      },
+      "deepseek/deepseek-flash": {
+        "off": [
+          0.02,
+          1,
+          4
+        ],
+        "peak": [
+          0.04,
+          2,
+          8
+        ]
+      },
+      "deepseek-v4-pro-202606": {
+        "off": [
+          0.15,
+          4.5,
+          13.5
+        ],
+        "peak": [
+          0.3,
+          9,
+          27
+        ]
+      },
+      "deepseek/deepseek-v4-pro-0813": {
+        "off": [
+          0.15,
+          4.5,
+          13.5
+        ],
+        "peak": [
+          0.3,
+          9,
+          27
+        ]
+      },
+      "deepseek/deepseek-v4-pro": {
+        "off": [
+          0.15,
+          4.5,
+          13.5
+        ],
+        "peak": [
+          0.3,
+          9,
+          27
+        ]
+      },
+      "deepseek-v4-pro-0813": {
+        "off": [
+          0.15,
+          4.5,
+          13.5
+        ],
+        "peak": [
+          0.3,
+          9,
+          27
+        ]
+      },
+      "deepseek-v4.1-flash-1214": {
+        "off": [
+          0.02,
+          1,
+          4
+        ],
+        "peak": [
+          0.04,
+          2,
+          8
+        ]
+      },
+      "deepseek-v4.1-flash-1017": {
+        "off": [
+          0.02,
+          1,
+          4
+        ],
+        "peak": [
+          0.04,
+          2,
+          8
+        ]
+      },
+      "deepseek-v4.1-flash": {
+        "off": [
+          0.02,
+          1,
+          4
+        ],
+        "peak": [
+          0.04,
+          2,
+          8
+        ]
+      },
+      "deepseek-v4-pro": {
+        "off": [
+          1,
+          12,
+          24
+        ],
+        "peak": [
+          1,
+          12,
+          24
+        ]
+      },
+      "glm-5.4": {
+        "off": [
+          2,
+          8,
+          28
+        ],
+        "peak": [
+          2,
+          8,
+          28
+        ]
+      },
+      "glm-5.3": {
+        "off": [
+          2,
+          8,
+          28
+        ],
+        "peak": [
+          2,
+          8,
+          28
+        ]
+      },
+      "glm-5.3-flash": {
+        "off": [
+          0.23,
+          0.8,
+          2.8
+        ],
+        "peak": [
+          0.23,
+          0.8,
+          2.8
+        ]
+      },
+      "glm-5.3-flashx": {
+        "off": [
+          0.57,
+          2,
+          7
+        ],
+        "peak": [
+          0.57,
+          2,
+          7
+        ]
+      },
+      "glm-5.2": {
+        "off": [
+          2,
+          8,
+          28
+        ],
+        "peak": [
+          2,
+          8,
+          28
+        ]
+      },
+      "kimi-k3.1-pro-highspeed": {
+        "off": [
+          1.3,
+          26,
+          136
+        ],
+        "peak": [
+          1.3,
+          26,
+          136
+        ]
+      },
+      "kimi-k3.1-pro": {
+        "off": [
+          1.3,
+          13,
+          68
+        ],
+        "peak": [
+          1.3,
+          13,
+          68
+        ]
+      },
+      "kimi-k3": {
+        "off": [
+          2,
+          20,
+          100
+        ],
+        "peak": [
+          2,
+          20,
+          100
+        ]
+      },
+      "kimi-k2.8-preview": {
+        "off": [
+          1.7,
+          6.5,
+          27
+        ],
+        "peak": [
+          1.7,
+          6.5,
+          27
+        ]
+      },
+      "kimi-k2.7-code-highspeed": {
+        "off": [
+          2.6,
+          13,
+          54
+        ],
+        "peak": [
+          2.6,
+          13,
+          54
+        ]
+      },
+      "kimi-k2.7-code": {
+        "off": [
+          1.3,
+          6.5,
+          27
+        ],
+        "peak": [
+          1.3,
+          6.5,
+          27
+        ]
+      },
+      "kimi-k2.6": {
+        "off": [
+          1.1,
+          6.5,
+          27
+        ],
+        "peak": [
+          1.1,
+          6.5,
+          27
+        ]
+      },
+      "minimax-m4-highspeed": {
+        "off": [
+          0.6,
+          10,
+          40
+        ],
+        "peak": [
+          0.6,
+          10,
+          40
+        ]
+      },
+      "minimax-m4": {
+        "off": [
+          0.3,
+          5,
+          20
+        ],
+        "peak": [
+          0.3,
+          5,
+          20
+        ]
+      },
+      "minimax-m3.1-flash": {
+        "off": [
+          0.1,
+          1,
+          4
+        ],
+        "peak": [
+          0.1,
+          1,
+          4
+        ]
+      },
+      "minimax-m3": {
+        "off": [
+          0.42,
+          2.1,
+          8.4
+        ],
+        "peak": [
+          0.42,
+          2.1,
+          8.4
+        ]
+      },
+      "mimo-v2.6-pro": {
+        "off": [
+          0.025,
+          3,
+          6
+        ],
+        "peak": [
+          0.025,
+          3,
+          6
+        ]
+      },
+      "mimo-v2.6-flash": {
+        "off": [
+          0.02,
+          1,
+          2
+        ],
+        "peak": [
+          0.02,
+          1,
+          2
+        ]
+      },
+      "step-5": {
+        "off": [
+          0.7,
+          7,
+          20
+        ],
+        "peak": [
+          0.7,
+          7,
+          20
+        ]
+      },
+      "step-5-preview": {
+        "off": [
+          0.35,
+          7,
+          20
+        ],
+        "peak": [
+          0.35,
+          7,
+          20
+        ]
+      },
+      "qwen3.5-plus": {
+        "off": [
+          0.294,
+          2.936,
+          17.614
+        ],
+        "peak": [
+          0.294,
+          2.936,
+          17.614
+        ]
+      },
+      "hy-vision-2.0-instruct": {
+        "off": [
+          7.5,
+          7.5,
+          17.5
+        ],
+        "peak": [
+          7.5,
+          7.5,
+          17.5
+        ]
+      },
+      "hunyuan-t1-vision-20250916": {
+        "off": [
+          3,
+          3,
+          9
+        ],
+        "peak": [
+          3,
+          3,
+          9
+        ]
+      },
+      "hunyuan-turbos-vision-video-20250728": {
+        "off": [
+          3,
+          3,
+          9
+        ],
+        "peak": [
+          3,
+          3,
+          9
+        ]
+      }
+    }
+  },
+  "vendors": {
+    "hy4-flash": "hunyuan",
+    "hy4": "hunyuan",
+    "hy3": "hunyuan",
+    "hy-mt3-pro": "hunyuan",
+    "hy-mt2-pro": "hunyuan",
+    "hy-mt3-plus": "hunyuan",
+    "hy-mt2-plus": "hunyuan",
+    "hy-mt3-lite": "hunyuan",
+    "hy-mt2-lite": "hunyuan",
+    "hunyuan-role-latest": "hunyuan",
+    "hy-role": "hunyuan",
+    "deepseek-v4.1-flash-economy": "deepseek",
+    "deepseek/deepseek-flash": "deepseek",
+    "deepseek-v4-pro-202606": "deepseek",
+    "deepseek/deepseek-v4-pro-0813": "deepseek",
+    "deepseek/deepseek-v4-pro": "deepseek",
+    "deepseek-v4-pro-0813": "deepseek",
+    "deepseek-v4.1-flash-1214": "deepseek",
+    "deepseek-v4.1-flash-1017": "deepseek",
+    "deepseek-v4.1-flash": "deepseek",
+    "deepseek-v4-pro": "deepseek",
+    "glm-5.4": "zhipu",
+    "glm-5.3": "zhipu",
+    "glm-5.3-flash": "zhipu",
+    "glm-5.3-flashx": "zhipu",
+    "glm-5.2": "zhipu",
+    "kimi-k3.1-pro-highspeed": "moonshot",
+    "kimi-k3.1-pro": "moonshot",
+    "kimi-k3": "moonshot",
+    "kimi-k2.8-preview": "moonshot",
+    "kimi-k2.7-code-highspeed": "moonshot",
+    "kimi-k2.7-code": "moonshot",
+    "kimi-k2.6": "moonshot",
+    "minimax-m4-highspeed": "minimax",
+    "minimax-m4": "minimax",
+    "minimax-m3.1-flash": "minimax",
+    "minimax-m3": "minimax",
+    "mimo-v2.6-pro": "xiaomi",
+    "mimo-v2.6-flash": "xiaomi",
+    "step-5": "stepfun",
+    "step-5-preview": "stepfun",
+    "qwen3.5-plus": "qwen",
+    "hy-vision-2.0-instruct": "hunyuan",
+    "hunyuan-t1-vision-20250916": "hunyuan",
+    "hunyuan-turbos-vision-video-20250728": "hunyuan"
+  }
+}

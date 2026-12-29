@@ -1,18 +1,23 @@
+import {dashboard} from './dashboard.js'
+import {workspace} from './workspace.js'
 import icons from './icons.js'
 import './select.js'
 import {operationsUI} from './operations.js'
-const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)]
+const $=s=>document.querySelector(s)
 const root=$('#root'), modal=$('#modal'), notice=$('#notice')
-const base=location.origin+'/v1', unit=1e9, day=86400000
-let S={},H={},range=7,metric='n',filters={},offset=0,search='',timer,selected,version=0
+const base=location.origin+'/v1', unit=1e9
+let S={},H={},listPage=0,listStatus='',filters={},offset=0,search='',timer,selected,version=0
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const I=(name,size=17)=>`<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${icons[name]}</svg>`
 const num=n=>Number(n||0).toLocaleString('en-US')
 const currency=(n,d=2)=>'¥'+((n||0)/unit).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d})
 const exact=n=>'¥'+Number(((n||0)/unit).toFixed(9))
-const compact=n=>n>=1e6?+(n/1e6).toFixed(2)+'M':n>=1000?+(n/1000).toFixed(1)+'K':+n.toFixed(3)
 const time=(t,len=19)=>new Date(t+28800000).toISOString().replace('T',' ').slice(0,len)
-const acc=id=>esc(S.accounts.find(a=>a.id==id)?.name), keyName=id=>esc(S.keys.find(k=>k.id==id)?.name)
+let accounts=new Map(),keyById=new Map(),keyCounts=new Map(),groups=new Map()
+const groupOf=a=>groups.get(a?.group)
+const accountRows=(rows,status)=>rows.map(a=>({item:a,match:[a.name,a.email,a.group||'未分组'].join(' '),status:status?.(a)}))
+const effectiveDiscount=a=>Math.min(a.discount,groupOf(a)?.discount??100)
+const acc=id=>esc(accounts.get(Number(id))?.name), keyName=id=>esc(keyById.get(Number(id))?.name)
 const btn=(act,text,cls='',val='')=>`<button type="button" class="${cls}" data-a="${act}" data-v="${esc(val)}">${text}</button>`
 const copy=x=>btn('copy',I('Copy',15)+'<span class="sr">复制</span>','icon',x)
 const badge=(text,cls='green')=>`<span class="badge ${cls}"><i></i>${text}</span>`
@@ -41,9 +46,9 @@ function syncAppearance(){
   if(select&&select.value!==pref)select.value=pref
 }
 OrbitTheme.onChange(syncAppearance)
-const choices={home:'控制台',ops:'运营中心',keys:'API 密钥',customers:'客户管理',history:'调用日志',wallet:'资金明细',prices:'模型价格',docs:'接入文档'}
+
 const states={ok:['成功','green'],pending:['调用中','blue'],failed:['失败','red'],review:['待核对','gold'],resolved:['已核对','blue']}
-const page=()=>Object.hasOwn(choices,location.hash.slice(1))?location.hash.slice(1):'home'
+
 const admin=()=>S.me?.admin
 const decode=data=>Object.fromEntries(new FormData(data))
 const sum=(arr,k)=>arr.reduce((a,b)=>a+(b[k]||0),0)
@@ -87,12 +92,9 @@ function login(){
   <form id="activate">${passField('设置密码')}
   <p class="err"></p><button class="primary wide">激活账户 ${I('ArrowRight')}</button></form></div></div>`
 }
-const passField=(s,n='pass')=>`<label>${s}<input type="password" name="${n}" minlength="12" maxlength="128" required placeholder="至少 12 位" autocomplete="${s==='密码'||n==='old'?'current-password':'new-password'}"></label>`
-function header(p){
-  return `<header><div class="wrap">${brand}<span class="area">${admin()?'运营后台':'开发者'}</span>
-  <nav>${Object.entries(choices).filter(([k])=>k!=='docs'&&(!['customers','ops'].includes(k)||admin())).map(([k,t])=>`<a class="${p===k?'active':''}" href="#${k}">${t}</a>`).join('')}<a href="/playground">在线调试</a></nav>
-  <div class="account">${themeSwitch()}${S.demo?badge('本地演示','gold'):''}<button type="button" data-a="account" aria-label="账户菜单"><b>${admin()?'OP':esc(S.me.name.slice(0,1))}</b>${I('ChevronDown',15)}</button></div></div></header>`
-}
+const passField=(s,n='pass')=>`<label>${s}<input type="password" name="${n}" minlength="12" maxlength="128" required placeholder="至少 12 位" autocomplete="${s==='密码'||s==='当前密码'||n==='old'?'current-password':'new-password'}"></label>`
+const shell=workspace({state:()=>S,admin,I,esc,themeSwitch,popup,btn,copy,base})
+const page=shell.page
 const canIssue=()=>admin()||S.accounts[0]?.self
 const addKey=uid=>!canIssue()?'<a href="#keys" class="btn primary">'+I('KeyRound')+'查看密钥</a>':btn('addKey',I('Plus',18)+'创建密钥','primary',uid)
 const docsLink=`<a class="btn outline" href="/docs">${I('BookOpen')}接入文档</a>`
@@ -100,113 +102,87 @@ function title(s,sub,actions=''){
   return `<div class="title flex"><div><h1>${s}</h1><p>${sub}</p></div><div class="actions">${actions}</div></div>`
 }
 function table(labels,rows){
-  return `<div class="scroll"><table><thead><tr>${labels.map(x=>'<th>'+x+'</th>').join('')}</tr></thead><tbody>${rows.join('')||`<tr><td colspan="${labels.length}" class="empty">暂无记录</td></tr>`}</tbody></table></div>`
+  const headings=labels.map(label=>`<th scope="col">${esc(label)}</th>`).join('')
+  const body=rows.map(({cells})=>'<tr>'+cells.map((cell,i)=>
+    `<td data-label="${esc(labels[i])}">${cell??''}</td>`).join('')+'</tr>').join('')
+  return `<div class="scroll"><table><thead><tr>${headings}</tr></thead><tbody>${body||`<tr><td colspan="${labels.length}" class="empty">暂无记录</td></tr>`}</tbody></table></div>`
 }
-const tr=arr=>'<tr>'+arr.map(v=>'<td>'+v+'</td>').join('')+'</tr>'
-const ops=operationsUI({state:()=>S,api,render,goLogs,title,btn,table,tr,badge,esc,time,currency,exact,sum,select,field,popup,toast,unit})
+const tr=cells=>({cells})
+const ops=operationsUI({I,state:()=>S,api,render,goLogs,title,btn,table,tr,badge,esc,time,currency,exact,sum,select,field,popup,toast,unit,
+  records,accountRows,effectiveDiscount,groupOf})
 const column=v=>admin()?[v]:[]
-const color=['#728eff','#b285ff','#3fa08e','#8066d9']
-function daily(n){
-  return Array.from({length:n},(_,i)=>{
-    const d=time(S.now-(n-i-1)*day,10)
-    return {d,rows:S.daily.filter(s=>s.d===d)}
-  })
-}
-function path(points){
-  return points.reduce((s,[x,y],i)=>{
-    if(!i)return 'M'+x+' '+y
-    const [a,b]=points[i-1],k=(x-a)*.4
-    return s+` C${a+k} ${b} ${x-k} ${y} ${x} ${y}`
-  },'')
-}
-function spark(data,c,i){
-  const min=Math.min(...data),max=Math.max(...data)
-  const d=path(data.map((v,j)=>[j*96/(data.length-1),31-(v-min)/(max-min||1)*27]))
-  return `<svg class="spark" viewBox="0 0 96 40"><defs><linearGradient id="s${i}" x2="0" y2="1"><stop stop-color="${c}" stop-opacity=".22"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs><path d="${d}V40H0Z" fill="url(#s${i})"/><path d="${d}" fill="none" stroke="${c}" stroke-width="1.8"/></svg>`
-}
-function metrics(){
-  const days=daily(12), today=days.at(-1).rows
-  const moneyKey=admin()?'bill':'balance'
-  const items=[
-    [admin()?'今日消费收入':'可用余额',currency(admin()?sum(today,'bill'):S.accounts[0].balance-S.accounts[0].held),'Wallet',moneyKey,'#376cca'],
-    ['今日调用次数',num(sum(today,'n')),'Activity','n','#00997d'],
-    ['今日 Token 用量',num(sum(today,'tokens')),'Layers','tokens','#8260cb'],
-    [admin()?'今日毛利（含预估）':'今日消费',currency(sum(today,'bill')-(admin()?sum(today,'cost'):0)),'Coins',admin()?'profit':'bill','#c78c3b']]
-  return `<div class="card metrics">${items.map(([s,v,icon,k,c],i)=>{
-    const data=days.map(({rows})=>k==='profit'?sum(rows,'bill')-sum(rows,'cost'):sum(rows,k))
-    const diff=data.at(-1)-data.at(-2)
-    const rate=data.at(-2)>0?(100*Math.abs(diff)/data.at(-2)).toFixed(1)+'%':'—'
-    return `<div class="stat"><div class="caption"><span style="color:${c};background:${c}12">${I(icon,17)}</span>${s}</div><strong class="${v.length>9?'long':''}">${v}</strong>
-      <small>${k==='balance'?'<a href="#wallet">查看资金明细 →</a>':`较昨日 <b class="${diff<0?'down':'up'}">${rate==='—'?'':I(diff<0?'ArrowDownRight':'ArrowUpRight',14)}${rate}</b>`}</small>
-      ${k==='balance'?'':spark(data,c,i)}</div>`
-  }).join('')}</div>`
-}
-const legend=(m,i)=>`<span class="legend"><i style="background:${color[i%4]}"></i>${esc(m)}</span>`
-const metricLabel={n:'调用次数',tokens:'Token 用量',bill:'消费金额'}
-function charts(){
-  const days=daily(range)
-  const all=days.flatMap(d=>d.rows),total=sum(all,metric)
-  const used=names().filter(m=>all.some(r=>r.model===m))
-  const arr=used.map(m=>days.map(d=>(d.rows.find(v=>v.model===m)?.[metric]||0)/(metric==='bill'?unit:1)))
-  const peak=Math.max(1,...arr.flat()),scale=10**Math.floor(Math.log10(peak/4))
-  const step=Math.ceil(peak/4/scale)*scale
-  const lines=arr.map((values,i)=>{
-    const pts=values.map((v,j)=>[j*700/(range-1),187-184*v/(4*step)])
-    const d=path(pts),c=color[i%4]
-    return `<defs><linearGradient id="g${i}" x2="0" y2="1"><stop stop-color="${c}" stop-opacity=".18"/><stop offset="1" stop-color="${c}" stop-opacity=".008"/></linearGradient></defs>
-      <path d="${d} V187H0Z" fill="url(#g${i})"/><path d="${d}" stroke="${c}" stroke-width="2.4" vector-effect="non-scaling-stroke" fill="none"/>
-      ${range<=14?pts.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3.4" fill="white" stroke="${c}" stroke-width="2"/>`).join(''):''}`
-  }).join('')
-  let pct=0
-  const parts=used.map(m=>{const start=pct,v=sum(all.filter(r=>r.model===m),metric),ratio=total?v/total*100:0;pct+=ratio;return {start,ratio,v,m}})
-  const fmt=v=>metric==='bill'?currency(v):num(v)
-  return `<div class="card chart"><div class="flex"><h2>用量趋势</h2><div class="actions">${select('metric',Object.entries(metricLabel),metric)}${select('range',[7,14,30].map(n=>[n,'近 '+n+' 天']),range)}</div></div>
-    <div class="legends">${used.map(legend).join('')}</div>
-    <div class="plot">
-    ${[0,1,2,3,4].map(n=>`<div class="axis" style="bottom:${n*184/7.6+1.58}%"><span>${metric==='bill'?'¥':''}${compact(n*step)}</span></div>`).join('')}
-    <svg viewBox="0 0 700 190" preserveAspectRatio="none">${lines}</svg>
-    ${days.map(({d,rows},i)=>`<div class="point" style="left:${i/(range-1)*100}%;width:${100/range}%">
-      ${range===7||i===range-1||i%(range===14?3:7)===0&&i<range-2?`<small>${d.slice(5).replace('-','/')}</small>`:''}
-      <div class="tip ${i>range/2?'right':''}">${d}${used.map(m=>`<br>${m}　${fmt(sum(rows.filter(r=>r.model===m),metric))}`).join('')}</div></div>`).join('')}</div></div>
-    <div class="card pie"><div class="flex"><h2>模型分布</h2><small>近 ${range} 天</small></div>
-    <div class="donut"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="51" stroke="var(--track)" stroke-width="16" fill="none"/>
-    ${parts.map(({start,ratio},i)=>ratio?`<circle cx="60" cy="60" r="51" transform="rotate(-90 60 60)" fill="none" pathLength="100" stroke="${color[i%4]}" stroke-width="16" stroke-dasharray="${Math.max(0,ratio-(ratio===100?0:.55))} 100" stroke-dashoffset="-${start}"/>`:'').join('')}</svg>
-    <div><strong>${metric==='bill'?currency(total):compact(total)}</strong><small>${metricLabel[metric]}</small></div></div>
-    ${parts.map(({ratio,m,v},i)=>`<div class="part">${legend(m,i)}<b>${fmt(v)}</b><small>${ratio.toFixed(1)}%</small></div>`).join('')}</div>`
-}
-function home(){
-  return `<section class="hero"><div class="wrap"><h1>${admin()?'运营概览':'开发者控制台'}</h1>
-  <div class="endpoint">API 地址 <code>${base}</code>${copy(base)}</div>
-  <div class="actions">${admin()?btn('customer',I('Plus')+'新增客户','primary'):addKey()}${admin()?'<a href="#customers" class="btn outline">客户管理 →</a>':'<a class="btn outline" href="/playground">在线调试 →</a>'}</div></div></section>
-  <main class="wrap home">${metrics()}${ops.alerts()}${admin()&&S.deposits.some(d=>d.state==='open')?'<a class="warn" href="#wallet">有待核实的付款申请 →</a>':''}${admin()&&S.applications.length?`<a class="warn" href="#customers">${I('Users')} 有 ${S.applications.length} 个开户申请待审核 →</a>`:''}${S.review?`<a class="warn" href="#history" data-a="pending">${I('CircleAlert')}${S.review} 笔调用待核对，查看预占详情 →</a>`:''}
-  <section id="charts">${charts()}</section><section class="card list"><div class="flex"><h2>最近调用</h2><a href="#history">查看全部 ${I('ArrowRight',15)}</a></div>${logs(H.rows.slice(0,5))}</section></main>`
-}
-function logs(rows){
+const board=dashboard({state:()=>S,admin,esc,I,time,num,currency,sum,btn,table,tr,copy,addKey,base,alerts:ops.alerts})
+function logs(rows,short=false){
+  if(short)return table(['模型',admin()?'客户':'密钥名称','Tokens','费用','状态','时间'],rows.map(c=>tr([
+    board.model(c.model),admin()?acc(c.uid):keyName(c.kid),num(c.input+c.output),currency(c.bill,4),badge(...states[c.state]),btn('detail',time(c.ts).slice(11)+' '+I('ChevronRight',13),'when',c.id)
+  ])))
   return table(['调用时间',...column('客户'),'密钥名称','模型','Token 用量','消费金额',...column('成本核对'),'耗时','状态',''],rows.map(c=>tr([
-    time(c.ts),...column(acc(c.uid)),keyName(c.kid),esc(c.model),num(c.input+c.output),currency(c.bill,6),
+    time(c.ts),...column(acc(c.uid)),keyName(c.kid),board.model(c.model,true),num(c.input+c.output),currency(c.bill,6),
     ...column(['ok','resolved'].includes(c.state)?(c.actual==null?'预估':'已核对'):'—'),(c.ms/1000).toFixed(2)+' s',badge(...states[c.state]),btn('detail','详情','link',c.id)])))
 }
-const searchBar=tip=>`<div class="search">${I('Search')}<input id="search" placeholder="${tip}" value="${esc(search)}"></div>`
+function home(){return board.home(logs(H.rows.slice(0,5),true))}
+function analytics(){
+  return title('数据分析','按北京时间统计，选择日期或模型查看对应的调用明细。',btn('reload',I('RefreshCw')+'刷新','outline'))+
+    '<section id="charts">'+board.charts(true)+'</section>'
+}
+function setChart(a,v){
+  board.change(a,v)
+  $('#charts').innerHTML=board.charts(page()==='analytics')
+  $('[data-a="'+a+'"]'+(v?'[data-v="'+v+'"]':''))?.focus({preventScroll:true})
+}
+let currentList
+function listResults(){
+  const {rows,labels,row}=currentList
+  const q=search.trim().toLowerCase()
+  const filtered=rows.filter(v=>(!q||v.match.toLowerCase().includes(q))&&(!listStatus||v.status===listStatus))
+  const size=20,pages=Math.max(1,Math.ceil(filtered.length/size))
+  listPage=Math.max(0,Math.min(listPage,pages-1))
+  const data=filtered.slice(listPage*size,(listPage+1)*size).flatMap(v=>row(v.item))
+  const pager=pages>1?`<div class="pager">${listPage?btn('pageBack','上一页','outline'):''}第 ${listPage+1} / ${pages} 页${listPage+1<pages?btn('pageNext','下一页','outline'):''}</div>`:''
+  return {html:table(labels,data)+pager,count:'共 '+num(filtered.length)+' 项'}
+}
+function records(rows,labels,row,tip,statuses=[]){
+  currentList={rows,labels,row}
+  const {html,count}=listResults()
+  return `<section class="card list records"><div class="tools">${searchBar(tip)}
+    ${statuses.length?select('state',[['','全部状态'],...statuses],listStatus):''}
+    <small>${count}</small></div><div class="result">${html}</div></section>`
+}
+function redrawList(){
+  const {html,count}=listResults()
+  $('.records .result').innerHTML=html
+  $('.records .tools small').textContent=count
+}
+const statusOptions=[['enabled','已启用'],['disabled','已停用'],['expired','已过期']]
+function quota(k){
+  const pct=k.cap?Math.min(100,(k.spent+k.held)*100/k.cap):0
+  return `<div class="used"><span>${currency(k.spent,4)} / ${currency(k.cap)}</span><span class="quota"><i style="width:${pct}%"></i></span></div>`
+}
+const searchBar=tip=>`<div class="search">${I('Search')}<input id="search" type="search" aria-label="${tip}" placeholder="${tip}" value="${esc(search)}"></div>`
 const tools=(...items)=>'<div class="tools">'+items.join('')+'</div>'
 function keys(){
+  const rows=S.keys.map(k=>({item:k,match:[k.name,k.mask,k.model,accounts.get(k.uid)?.name].join(' '),
+    status:k.expires&&k.expires<=S.now?'expired':k.active&&accounts.get(k.uid)?.active?'enabled':'disabled'}))
   return title('API 密钥','密钥共享账户余额，额度为累计消费上限。'+(canIssue()?'':'发放、停用或调整密钥请联系管理员。'),docsLink+(canIssue()?addKey():''))+
-    `<section class="card list">${tools(searchBar('搜索密钥或客户'))}${table(['密钥名称',...column('客户'),'密钥','可用模型','已用 / 额度','限频 / 有效期','状态','操作'],S.keys.map(k=>tr([
-      esc(k.name),...column(acc(k.uid)),`<code>${k.mask}</code>`,k.model||'全部模型',currency(k.spent,4)+' / '+currency(k.cap),
-      (k.rpm||S.rpm)+' 次 / 分钟<br><small>'+(k.expires?time(k.expires-1,10):'长期有效')+'</small>',
-      k.expires&&k.expires<=S.now?badge('已过期','gold'):k.active?(S.accounts.find(a=>a.id===k.uid).active?badge('已启用'):badge('客户停用','red')):badge('已停用','gray'),
+    records(rows,['密钥名称',...column('客户'),'密钥','可用模型','已用 / 额度','限频 / 有效期','状态','操作'],k=>tr([
+      `<span class="table-name">${I('KeyRound',15)}${esc(k.name)}</span>`,...column(acc(k.uid)),`<code>${esc(k.mask||'—')}</code>`,esc(k.model||'全部模型'),quota(k),
+      (k.rpm||groupOf(accounts.get(k.uid))?.rpm||S.rpm)+' 次 / 分钟<br><small>'+(k.expires?time(k.expires-1,10):'长期有效')+'</small>',
+      k.expires&&k.expires<=S.now?badge('已过期','gold'):k.active?(accounts.get(k.uid)?.active?badge('已启用'):badge('客户停用','red')):badge('已停用','gray'),
       tools(canIssue()?btn('limit','调整限制','link',k.id)+btn('toggle',k.active?'停用':'启用','link',k.id):'',btn('keylog','日志','link',k.id))
-    ])))}</section>`
+    ]),'搜索密钥、模型或客户',statusOptions)
 }
 function customers(){
   const todo=S.applications.length?`<section class="card list"><div class="flex"><h2>待审核申请</h2></div>
-  ${table(['提交时间','账户名称','应用场景','操作'],S.applications.map(a=>tr([time(a.ts),esc(a.name),'<div class="purpose">'+esc(a.purpose)+'</div>',
+  ${table(['提交时间','账户名称','应用场景','操作'],S.applications.map(a=>tr([time(a.ts),esc(a.email||a.name),'<div class="purpose">'+esc(a.purpose)+'</div>',
     tools(btn('approve','通过','link',a.id),btn('decline','拒绝','link',a.id))])))}</section>`:''
-  return title('客户管理','创建独立客户账户，通过一次性邀请链接设置密码。',btn('customer',I('Plus')+'新增客户','primary'))+todo+
-  `<section class="card list">${tools(searchBar('搜索客户名称'))}${table(['客户名称','账户余额','预占金额','计费比例','密钥数','状态','操作'],S.accounts.map(a=>tr([
-    esc(a.name),currency(a.balance,4),currency(a.held,4),a.discount+"%",S.keys.filter(k=>k.uid===a.id).length,
-    !a.active?badge('已停用','gray'):a.activated?badge('已激活'):badge('待激活','gold'),
-    tools(btn('policy','定价与权限','link',a.id),btn('credit','入账','link',a.id),a.active?btn('addKey','发密钥','link',a.id):'',btn('invite',a.activated?'重置邀请':'重新邀请','link',a.id),btn('access',a.active?'停用':'启用','link',a.id))
-  ])))}</section>`
+  const rows=accountRows(S.accounts,a=>!a.active?'disabled':a.activated?'enabled':'waiting')
+  return title('客户管理','管理开户申请、账户额度和客户权限。',btn('customer',I('Plus')+'新增客户','primary'))+todo+
+    records(rows,['客户名称','账户余额','预占金额','计费比例','密钥数','状态','操作'],a=>tr([
+      `<span class="table-name"><b>${esc(a.name.slice(0,1).toUpperCase())}</b>${esc(a.name)}</span>${a.email?'<small class="membership">'+esc(a.email)+'</small>':''}${a.group?'<small class="membership">'+esc(a.group)+'</small>':''}`,
+      currency(a.balance,4),currency(a.held,4),effectiveDiscount(a)+'%',keyCounts.get(a.id)||0,
+      !a.active?badge('已停用','gray'):a.activated?badge('已激活'):badge('待激活','gold'),
+      tools(btn('policy','定价与权限','link',a.id),btn('credit','入账','link',a.id),a.active?btn('addKey','发密钥','link',a.id):'',a.email||a.mfa?'':btn('invite',a.activated?'重置邀请':'重新邀请','link',a.id),btn('access',a.active?'停用':'启用','link',a.id))
+    ]),S.security?'搜索名称、邮箱或分组':'搜索客户名称或分组',[['enabled','已激活'],['waiting','待激活'],['disabled','已停用']])
 }
 function wallet(){
   const balance=sum(S.accounts,'balance'),held=sum(S.accounts,'held')
@@ -222,7 +198,7 @@ function wallet(){
     ...column(d.state==='open'?tools(btn('paid','核实入账','link',d.id),btn('reject','拒绝','link',d.id)):'—')
   ])))}</section>`:''
   return title('资金明细',admin()?'线下收款后，可直接入账或签发指定客户的兑换码，同一单号仅入账一次。':'使用专属兑换码充值，或在线下付款后提交单号核实。',admin()?btn('voucher','签发兑换码','outline')+btn('credit',I('Plus')+'登记收款','primary'):btn('redeem','兑换充值','outline')+btn('deposit',I('Plus')+'提交付款单号','primary'))+
-    `<div class="card metrics short">${[['账户余额',balance],['请求预占',held],['可用余额',balance-held]].map(([s,v])=>`<div class="stat"><small>${s}</small><strong>${currency(v,4)}</strong></div>`).join('')}</div>
+    `<div class="metrics short">${[['账户余额',balance],['请求预占',held],['可用余额',balance-held]].map(([s,v])=>`<div class="stat card"><small>${s}</small><strong>${currency(v,4)}</strong></div>`).join('')}</div>
     ${requests}${vouchers}<section class="card list"><div class="flex"><h2>最近 100 笔资金调整</h2><a href="#history">查看消费 ${I('ArrowRight')}</a></div>${table(['时间',...column('客户'),'单号','类型','金额'],S.credits.map(c=>tr([time(c.ts),...column(acc(c.uid)),esc(c.ref),c.amount>0?'收款入账':'退款扣减',currency(c.amount)])))}</section>`
 }
 function historyPage(){
@@ -231,19 +207,19 @@ function historyPage(){
     `<section class="card list"><form class="tools" id="filters">
     ${admin()?select('uid',[['','全部客户'],...opts()],filters.uid):''}
     ${admin()?select('channel',[['','全部渠道'],...S.ops.list.map(c=>[c.id,c.name])],filters.channel)+select('unmatched',[['','全部对账状态'],['1','待核对成本']],filters.unmatched):''}
-    ${select('kid',[['','全部密钥'],...S.keys.map(k=>[k.id,k.name+' · '+k.mask.slice(-5)])],filters.kid)}
+    ${select('kid',[['','全部密钥'],...S.keys.map(k=>[k.id,k.mask?k.name+' · '+k.mask.slice(-5):k.name])],filters.kid)}
     ${select('model',models(),filters.model)}${select('state',[['','全部状态'],...Object.entries(states).map(([k,v])=>[k,v[0]])],filters.state)}
     <input aria-label="起始日期" type="date" name="from" value="${esc(filters.from)}">至<input aria-label="结束日期" type="date" name="to" value="${esc(filters.to)}">
-    <input name="id" placeholder="请求编号" value="${esc(filters.id)}"><button class="primary">查询</button>${btn('reset','重置','link')}</form>
-    <div class="summary">共 ${num(st.n)} 次　 ·　 ${num(st.tokens)} Tokens　 ·　 消费 ${exact(st.bill)}${admin()?'　 ·　 上游成本（含预估） '+exact(st.cost):''}</div>
+    <input name="id" aria-label="请求编号" placeholder="请求编号" value="${esc(filters.id)}"><span class="actions"><button class="primary">查询</button>${btn('reset','重置','link')}</span></form>
+    <div class="summary"><span>调用 <b>${num(st.n)}</b></span><span>Tokens <b>${num(st.tokens)}</b></span><span>消费 <b>${exact(st.bill)}</b></span>${admin()?'<span>上游成本（含预估） <b>'+exact(st.cost)+'</b></span>':''}</div>
     ${logs(H.rows)}<div class="pager">${offset?btn('prev','上一页','outline'):''} 第 ${1+offset/15} 页 ${offset+15<st.n?btn('next','下一页','outline'):''}</div></section>`
 }
 function prices(){
-  return title('模型价格','单位为人民币元 / 百万 Tokens，按照请求开始时的价格结算。',docsLink)+
-  `<section class="card list">${table(['模型','时段','缓存命中输入','未命中输入','输出',...column('基础成本（命中 / 未命中 / 输出）'),...column('操作')],names().flatMap(m=>['peak','off'].map(k=>{
+  return title(admin()?'模型定价':'模型价格','单位为人民币元 / 百万 Tokens，按照请求开始时的价格结算。',docsLink)+
+  records(names().map(m=>({item:m,match:m})),['模型','时段','缓存命中输入','未命中输入','输出',...column('基础成本（命中 / 未命中 / 输出）'),...column('操作')],m=>['peak','off'].map(k=>{
     const r=S.models[m][k]
-    return tr([m+copy(m),(k==='peak'?'高峰':'空闲')+(S.peak===(k==='peak')?'　'+badge('当前'):''),...r.price.map(v=>'¥'+v),...column(r.cost?.join(' / ')),...column(k==='peak'?btn('pricing','调整定价','link',m):S.overrides?.includes(m)?btn('resetPrice','恢复文件价','link',m):'文件定价')])
-  })))}</section><section class="card prose"><h2>计费说明</h2>
+    return tr([board.model(m,true)+copy(m),(k==='peak'?'高峰':'空闲')+(S.peak===(k==='peak')?'　'+badge('当前'):''),...r.price.map(v=>'¥'+v),...column(r.cost?.join(' / ')),...column(k==='peak'?btn('pricing','调整定价','link',m):S.overrides?.includes(m)?btn('resetPrice','恢复文件价','link',m):'文件定价')])
+  }),'搜索模型名称')+`<section class="card prose"><h2>计费说明</h2>
   <p>周一至周五 09:00–12:00、14:00–18:00 为高峰时段（北京时间，扣除平台配置的节假日）。</p>
   <p>客户价格已包含账户折扣，按每百万 Tokens 保留三位小数，非零单价最低为 0.001 元。</p>
   <p>调用前按照请求体大小和最大输出长度预占额度。成功后按上游返回的实际用量扣费，释放多余预占。异常记录由管理员核对。</p>
@@ -263,7 +239,9 @@ function docs(){
   <p>401 请检查密钥，402 请检查余额或额度，403 请检查模型权限，429 请降低频率。上游异常请保留 X-Request-Id 并联系管理员。</p>
   ${S.demo?'<p class="warn">本地演示仅返回固定测试回复，账单为模拟数据。</p>':''}</section>`
 }
-const pages={home,ops:ops.page,customers,keys,wallet,prices,history:historyPage,docs}
+const panels=['ops','risk','profit','groups','audit']
+let security
+const pages={home,analytics,customers,keys,wallet,prices,history:historyPage,docs,profile:()=>shell.profile()+(S.security?security.profile():''),identity:()=>security.identity()}
 async function render(){
   const v=++version
   if(location.hash.startsWith('#activate=')){login();return}
@@ -273,8 +251,18 @@ async function render(){
   if(!S.me){login();return}
   const correct=admin()?'/admin':'/console'
   if(location.pathname!==correct){location.replace(correct+location.hash);return}
-  const p=['customers','ops'].includes(page())&&!admin()?'home':page()
-  if(p==='ops'){
+  const p=page()
+  if(S.security&&!security){
+    const {securityUI}=await import('./security.js')
+    if(v!==version)return
+    security=securityUI({api,esc,btn,table,tr,badge,time,popup,passField,toast,state:()=>S})
+  }
+  if(p==='identity'){
+    const options=await api('identity-options')
+    if(v!==version)return
+    security.load(options)
+  }
+  if(['profit','audit'].includes(p)){
     const data=await api('operations',ops.query())
     if(v!==version)return
     ops.load(data)
@@ -284,16 +272,16 @@ async function render(){
     if(v!==version)return
     H=h
   }
-  document.title=choices[p]+' · 良策 API'
-  root.innerHTML=header(p)+(p==='home'?home():`<main class="wrap">${pages[p]()}</main>`)+
-  `<footer class="wrap"><span>© ${S.today.slice(0,4)} 深圳市依然电商科技有限公司</span><div class="foot-links"><a href="${OFFICIAL}" target="_blank" rel="noopener noreferrer">良策官网 ${I('ArrowUpRight',13)}</a>${appearanceSelect()}<a href="/">返回首页 ${I('ArrowUpRight',14)}</a></div></footer>`
-  syncAppearance()
-  filterRows()
-  const active=$('nav .active')
-  if(active)active.parentNode.scrollLeft=Math.max(0,active.offsetLeft-innerWidth/2+active.offsetWidth/2)
-}
-function filterRows(){
-  if($('#search'))$$('tbody tr').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(search.toLowerCase()))
+  accounts=new Map(S.accounts.map(a=>[a.id,a]))
+  groups=new Map(S.groups?.map(g=>[g.name,g]))
+  currentList=null
+  keyById=new Map(S.keys.map(k=>[k.id,k]))
+  keyCounts=new Map()
+  for(const k of S.keys)keyCounts.set(k.uid,(keyCounts.get(k.uid)||0)+1)
+  document.title=shell.title(p)+' · 良策 API'
+  root.innerHTML=shell.header(p)+`<main class="wrap page-${p}">${panels.includes(p)?ops.page(p):pages[p]()}</main>
+    <footer class="wrap"><span>© ${S.today.slice(0,4)} 深圳市依然电商科技有限公司</span><div class="foot-links">${appearanceSelect()}<a href="${OFFICIAL}" target="_blank" rel="noopener noreferrer">良策官网 ${I('ArrowUpRight',13)}</a></div></footer>`
+  shell.mounted()
 }
 function goLogs(f){
   offset=0;filters=f
@@ -323,6 +311,23 @@ function keyFields(k={}){
     `<label>有效至当日结束（北京时间，留空长期有效）<input type="date" name="until" min="${S.today}" value="${k.expires?time(k.expires-1,10):''}"></label>`
 }
 async function action(a,v,el){
+  if(S.security&&['email-bind','bind-code','mfa-start','mfa-disable'].includes(a))return security.act(a,el)
+  if(a==='rail')return shell.toggle()
+  if(a==='find')return shell.find()
+  if(a==='bell')return shell.bell()
+  if(a==='reload'){
+    el.disabled=true
+    try{await render();toast('数据已刷新')}finally{el.disabled=false}
+    return
+  }
+  if(['range','metric','compare'].includes(a))return setChart(a,v)
+  if(['modelLog','dayLog'].includes(a))return goLogs(board.logScope(a,v))
+  if(a==='pageBack'||a==='pageNext'){
+    listPage+=a==='pageBack'?-1:1
+    redrawList()
+    $('.records').scrollIntoView({block:'start'})
+    return
+  }
   selected=v
   if(a==='copy'){
     try{await navigator.clipboard.writeText(v);toast('已复制')}
@@ -332,7 +337,7 @@ async function action(a,v,el){
   if(a==='close')return modal.close()
   if(a==='appearance'){OrbitTheme.choose(v);return}
   if(a==='account'){
-    popup(esc(S.me.name),`<p>${admin()?'平台管理员':'客户账户'} · ${S.demo?'本地演示，重启后数据清空':'良策 API'}</p>
+    popup(esc(S.me.name),`<a class="btn outline wide" href="#profile">${I('Settings')}个人设置</a><p>${admin()?'平台管理员':'客户账户'} · ${S.demo?'本地演示，重启后数据清空':'良策 API'}</p>
     ${S.demo?btn('switch',admin()?'体验客户端':'体验管理端','wide outline'):btn('password','修改密码','wide outline')}${btn('logout','退出登录','wide primary')}`);return
   }
   if(a==='switch'){
@@ -358,7 +363,7 @@ async function action(a,v,el){
   if(a==='password')return popup('修改密码',passField('当前密码','old')+passField('新密码'),'password')
   if(a==='approve'||a==='decline'){
     const app=S.applications.find(k=>k.id==v)
-    return popup((a==='approve'?'通过申请':'拒绝申请')+' · '+esc(app.name),a==='approve'?'<p>开通自助管理密钥的客户账户。初始余额为零，收款后需另行入账。</p>':'<p>将移除本次申请，客户可以重新申请。</p>',a)
+    return popup((a==='approve'?'通过申请':'拒绝申请')+' · '+esc(app.email||app.name),a==='approve'?'<p>开通自助管理密钥的客户账户。初始余额为零，收款后需另行入账。</p>':'<p>将移除本次申请，客户可以重新申请。</p>',a)
   }
   if(a==='customer')return popup('新增客户',field('客户名称（同时作为登录名）','name')+'<p>创建后可复制邀请链接。初始余额为零。</p>','customer','创建并生成邀请')
   if(a==='invite'||a==='access'||a==='toggle'){
@@ -388,7 +393,7 @@ async function action(a,v,el){
   if(a==='pending')return goLogs({state:'review'})
   if(a==='reset')return goLogs({})
   if(a==='export')return exportLog()
-  if(a==='prev'||a==='next'){offset+=a==='next'?15:-15;return render()}
+  if(a==='prev'||a==='next'){offset+=a==='next'?15:-15;await render();$('.page-history .list')?.scrollIntoView();return}
   if(admin())return ops.act(a,v,el)
 }
 async function exportLog(){
@@ -405,6 +410,7 @@ async function submit(form){
   // 表单里有 name="id" 的输入框时会遮蔽 form.id 属性，这里读取特性值。
   const b=decode(form),a=form.getAttribute('id')
   if(a==='filters')return goLogs(b)
+  if(a==='identity-policy'){b.registration=b.registration==='true';b.review=b.review==='true'}
   if(a==='paid'||a==='reject'){
     await api('reconcile',{id:selected,confirm:a==='paid'})
     modal.close()
@@ -429,7 +435,9 @@ async function submit(form){
   const r=await api(['limit','toggle'].includes(a)?'edit':a==='resetPrice'?'pricing':a,ops.body(a,b,selected))
   if(a==='activate'||a==='login'){history.replaceState(null,'','/console#home');filters={};offset=0}
   modal.close()
-  if(r.token)tokenPopup(r.token,a!=='key')
+  if(r.challenge)return security.challenge(r)
+  if(r.recovery)security.recovery(r.recovery)
+  else if(r.token)tokenPopup(r.token,a!=='key')
   else if(r.code)popup('兑换码已签发',`<p>${acc(b.uid)} · ${currency(Number(b.amount)*unit)}<br>有效至 ${time(r.expires)}（北京时间）。完整兑换码仅展示一次，请私下交给指定客户。</p><div class="codebox"><code>${esc(r.code)}</code>${copy(r.code)}</div>${btn('copy','复制兑换码','primary wide',r.code)}`)
   else if(a==='redeem')toast('充值成功，已入账 '+currency(r.amount))
   else toast('操作成功')
@@ -444,6 +452,8 @@ document.addEventListener('submit',async e=>{
   finally{el.disabled=false}
 })
 document.addEventListener('click',e=>{
+  if(e.target.closest('#modal a'))modal.close()
+  if(e.target.closest('nav a,nav button')&&root.classList.contains('expanded'))shell.toggle()
   const el=e.target.closest('[data-a]')
   if(el){
     e.preventDefault()
@@ -451,15 +461,20 @@ document.addEventListener('click',e=>{
   }
 })
 document.addEventListener('input',e=>{
-  if(e.target.id==='search'){search=e.target.value;filterRows()}
+  if(e.target.id==='search'){search=e.target.value;listPage=0;redrawList()}
   if(modal.open)ops.preview(e.target.form,selected)
 })
 document.addEventListener('change',({target:t})=>{
   if(t.matches('[data-appearance-select]')){OrbitTheme.choose(t.value);return}
   if(t.closest('.toolbar'))ops.change(t)
-  if(t.closest('#charts')){if(t.name==='range')range=+t.value;else metric=t.value;$('#charts').innerHTML=charts()}
+  if(t.closest('.records')&&t.name==='state'){listStatus=t.value;listPage=0;redrawList()}
 })
-window.addEventListener('hashchange',()=>{modal.close();search='';if(page()!=='history'){filters={};offset=0}scrollTo(0,0);render().catch(e=>toast(e.message))})
+document.addEventListener('keydown',e=>{
+  if(!S.me||modal.open)return
+  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();shell.find()}
+  if(e.key==='Escape'&&root.classList.contains('expanded'))shell.toggle()
+})
+window.addEventListener('hashchange',()=>{modal.close();search='';listPage=0;listStatus='';if(page()!=='history'){filters={};offset=0}scrollTo(0,0);render().catch(e=>toast(e.message))})
 async function start(){
   await render()
 }

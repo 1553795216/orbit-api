@@ -75,6 +75,8 @@ export function openPostgres(url,{recover=true,poolSize=16,replica=false}={}){
   }
   try{
     query(null,[],'connect')
+    if(one("SELECT to_regclass('identity_policy') AS tab").tab&&one('SELECT 1 FROM identity_policy'))
+      throw new Error('该账本已经启用邮箱认证和双重验证，请用 Go 主服务及其副本启动')
     // Only one administrative writer. Additional relay-only instances never run startup recovery.
     if(replica){
       if(!one('SELECT pg_try_advisory_lock_shared(728320169) AS locked').locked ||

@@ -5,6 +5,7 @@
 <h1 align="center">Orbit API</h1>
 <p align="center"><strong>腾讯云 TokenHub 全系模型 · 预付费 API 网关 · 开发者门户 · 运营后台</strong></p>
 <p align="center">
+  <a href="docs/go-backend.md">Go 后端</a> ·
   <a href="#首页预览">首页预览</a> ·
   <a href="#本地预览">快速开始</a> ·
   <a href="#请求流程">请求流程</a> ·
@@ -16,6 +17,10 @@
 </p>
 
 Orbit API 面向按用量付费的签约客户。客户使用平台签发的密钥调用统一接口，网关用服务端保存的上游密钥转发请求，按客户约定的价格结算。模型广场收录腾讯云 TokenHub 全系 45 个模型（腾讯混元、DeepSeek、智谱 AI、月之暗面、MiniMax、小米 MiMo、阶跃星辰、通义千问），对外售价为官方目录价 5 折。运营人员可以按请求核对销售收入与采购成本。
+
+> **Go 后端已可独立运行**。新主服务与转发副本使用 Go + PostgreSQL + Redis，兼容原有门户、会话、密钥和账本。运营中心增加客户分组、模型映射、权重分流和渠道密钥池。参阅 [Go 后端运行、测试和回退指南](docs/go-backend.md)。下文的 Node.js 命令和 SQLite 演示保留给旧版环境，普通 Compose 命令仍使用旧入口。
+
+> [邮箱登录与腾讯云 SES 配置](docs/email-auth.md) 支持在隔离环境预览邮箱注册、重置密码和验证器登录。正式启用后，管理员必须绑定身份验证器。
 
 ## 首页预览
 
@@ -108,7 +113,7 @@ sequenceDiagram
 
 - 模型广场列出腾讯云 TokenHub 全系 45 个模型，按厂商（8 家）、名称、ID 或特点搜索，可开启「热门推荐」只看运营推荐模型，并切换空闲 / 高峰时段查看对应五折价。提供两种排布并记住选择（保存在当前浏览器）：简洁排布（默认，参考项目同款三列卡片，只保留厂商标志、模型 ID、输入 / 输出价格与估算费用、调用示例入口）与详细展示（增加模型说明、缓存命中价、近 24 小时服务状态及在线调试、接入示例入口）。两种排布都同时展示五折价与划线官方目录价。筛选无结果时可一键清除，页面底部保留 OpenAI SDK 接入引导。
 - 模型价格页（/pricing）逐行展示模型所属厂商的标志与厂商名（覆盖 8 家厂商），与模型广场卡片保持一致；模型广场、在线调试、开发文档和费用试算器中的模型下拉同样按厂商分组并显示对应标志。
-- 门户与控制台均支持日间 / 夜间外观：首次访问随系统切换，点击导航栏太阳或月亮开关可固定日间或夜间模式，选择保存在当前浏览器并同步到同站其他标签页；页脚「外观偏好」选择「跟随系统」可恢复自动切换。页眉与页脚展示良策 AI 公司标志，页脚提供良策官网（https://www.liangce.ai/）入口。首页「开始使用」按钮保持原位，鼠标悬停或键盘聚焦时通过内部箭头提供反馈。
+- 门户与控制台首次访问默认使用夜间模式。点击导航栏太阳或月亮可切换日间或夜间模式，也可在页脚「外观偏好」中选择「跟随系统」。选择会保存在当前浏览器并同步到同站其他标签页。页眉与页脚展示良策 AI 公司标志，页脚提供良策官网（https://www.liangce.ai/）入口。首页「开始使用」按钮保持原位，鼠标悬停或键盘聚焦时通过内部箭头提供反馈。
 - 门户与控制台的模型、厂商筛选、外观偏好及控制台筛选等下拉选择统一改为自定义下拉组件（public/select.js + public/select.css）：浮层菜单随日夜间主题配色，模型选择按厂商分组并展示厂商标志与模型 ID，选项较多时支持关键词过滤，并支持方向键、Enter、Esc、首字母检索与表单必填校验；原生 select 仍保留在表单内，提交与脚本读写不受影响。
 
 ### 两种开户方式
@@ -307,7 +312,9 @@ docker compose exec -T relay node finance.mjs backup
 
 | 修改目标 | 代码入口 |
 | --- | --- |
-| 服务启动、路由和请求转发 | [server.mjs](server.mjs) · [relay.mjs](relay.mjs) · [channels.mjs](channels.mjs) |
+| Go 服务与网关 | [cmd/orbit](cmd/orbit) · [网关](internal/orbit/relay.go) · [账本与路由](internal/orbit/ledger.go) · [后台](internal/orbit/admin.go) |
+| Go 测试与容器 | [tests/go](tests/go) · [go.Dockerfile](go.Dockerfile) · [compose.go.yaml](compose.go.yaml) |
+| 旧版服务启动、路由和请求转发 | [server.mjs](server.mjs) · [relay.mjs](relay.mjs) · [channels.mjs](channels.mjs) |
 | 账本、核对与备份 | [store.mjs](store.mjs) · [finance.mjs](finance.mjs) |
 | 门户、工作台和运营后台 | [portal.mjs](portal.mjs) · [console.mjs](console.mjs) · [operations.mjs](operations.mjs) · [public/](public/) |
 | 费率与部署 | [rates.example.json](rates.example.json) · [rates.mjs](rates.mjs) · [public/catalog.js](public/catalog.js) · [compose.yaml](compose.yaml) · [Caddyfile](Caddyfile) |

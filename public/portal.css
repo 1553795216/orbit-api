@@ -380,3 +380,18 @@ pre span{color:var(--code-key)}
 @media (min-width:1840px){
   .grid.tiles-compact{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
+
+/* Email sign-in, registration and two-step verification. */
+#auth-panel{grid-template-columns:minmax(0,1fr)}
+#auth-panel .email-box{width:min(100%,456px);background:var(--rail-bg);border-radius:22px}
+.email-box .auth-logo{display:flex;align-items:center;gap:9px;font-size:18px;font-weight:650;letter-spacing:-.6px;margin-bottom:18px}
+.email-box .tabs{width:100%;margin-bottom:22px}
+.email-box .tabs button{flex:1;justify-content:center;padding:9px 3px}
+.email-box .otp-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px;margin:18px 0}
+.email-box .otp-row button{height:45px;background:var(--tag-bg);color:var(--blue);border-radius:10px;padding:0 13px;font-size:14px;min-width:96px;justify-content:center}
+.email-box form>.row{margin-top:16px;font-size:13px}
+.email-box small,.email-box .auth-note{display:block;line-height:1.7;font-size:13px;color:var(--muted);margin:10px 0}
+.email-box .qr{display:block;width:min(200px,100%);margin:16px auto;border:10px solid white;border-radius:12px}
+.email-box .recovery,.email-box code{display:block;padding:12px;text-align:center;overflow-wrap:anywhere;background:var(--field-bg);margin:16px 0;border-radius:10px;user-select:all}
+.email-box .sand{font-size:12px}
+@media(max-width:480px){.email-box input{font-size:16px}.email-box .otp-row button{min-width:80px;padding:0 7px;font-size:13px}}

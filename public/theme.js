@@ -1,20 +1,26 @@
 // Orbit API appearance manager. Loaded as a classic script in <head> so the saved
-// or system theme is applied before the first paint (no dark/light flash).
+// choice or the dark default is applied before the first paint.
 (function () {
   var KEY = 'orbit.appearance'
   var COLORS = { dark: '#040509', light: '#f6f8fc' }
   var root = document.documentElement
   var media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null
   var listeners = new Set()
+  var temporary = null
+
+  function valid(value) {
+    return value === 'light' || value === 'dark' || value === 'system'
+  }
 
   function preference() {
+    if (temporary) return temporary
     try {
       var stored = localStorage.getItem(KEY)
-      if (stored === 'light' || stored === 'dark') return stored
+      if (valid(stored)) return stored
     } catch (error) {
-      // Storage can be unavailable (private mode or blocked cookies); follow the system instead.
+      // Storage can be unavailable in a private browsing context.
     }
-    return 'system'
+    return 'dark'
   }
 
   function resolve(pref) {
@@ -34,13 +40,14 @@
     return theme
   }
 
-  // 'system' removes the saved choice so the site follows the operating system again.
+  // An explicit 'system' choice must be distinguishable from a first visit.
   function choose(value) {
+    if (!valid(value)) return apply()
     try {
-      if (value === 'light' || value === 'dark') localStorage.setItem(KEY, value)
-      else localStorage.removeItem(KEY)
+      localStorage.setItem(KEY, value)
+      temporary = null
     } catch (error) {
-      // The choice still applies for this page view even when it cannot be persisted.
+      temporary = value
     }
     return apply()
   }

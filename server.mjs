@@ -16,6 +16,8 @@ const types={wasm:'application/wasm',splinecode:'application/octet-stream',html:
 const sceneFiles=['robot.splinecode','spline-runtime.js','robot.js','process.js','process.wasm','bevel.js','bevel.wasm']
 const files=new Map(['index.html','app.js','style.css','icons.js',...sceneFiles,'spline-LICENSE.txt','mark.svg','liangce.png','theme.js','select.js','select.css','catalog.js','vendor-hunyuan.svg','vendor-qwen.svg','vendor-kimi.svg','vendor-zhipu.svg','vendor-minimax.svg','vendor-mimo.svg','vendor-stepfun.svg','whale.svg','portal.js','portal.css','lobe-LICENSE.txt','lucide-LICENSE.txt'].map(name=>['/'+name,name]))
 files.set('/operations.js','operations.js')
+files.set('/dashboard.js','dashboard.js')
+files.set('/workspace.js','workspace.js')
 files.set('/landing.js','landing.js')
 files.set('/landing.css','landing.css')
 const compressed=new Map()
@@ -155,6 +157,7 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
   const origin=demo?null:env.PUBLIC_ORIGIN
   const url=env.UPSTREAM_URL||'https://api.deepseek.com/chat/completions'
   if(!demo){
+    check(!env.EMAIL_AUTH||env.EMAIL_AUTH==='off','邮箱认证需使用 Go 主服务')
     check(origin&&new URL(origin).origin===origin&&origin.startsWith('https://'),'PUBLIC_ORIGIN 必须为 HTTPS 域名，不含尾部斜杠')
     check(env.DEEPSEEK_API_KEY&&new URL(url).protocol==='https:','请配置上游密钥和 HTTPS 地址')
     mkdirSync('data',{recursive:true})
