@@ -1,6 +1,6 @@
 const {chromium}=require('playwright')
 const assert=require('node:assert/strict')
-module.exports=async function(base,pass,mail,recovery,factor,unlock){
+module.exports=async function(base,pass,mail,factor,unlock){
  const browser=await chromium.launch({channel:'chrome',headless:true})
  const p=await browser.newPage({viewport:{width:390,height:844},colorScheme:'light'})
  const errors=[]
@@ -57,7 +57,7 @@ module.exports=async function(base,pass,mail,recovery,factor,unlock){
   if(process.env.ORBIT_SHOTS)await p.screenshot({path:process.env.ORBIT_SHOTS+'/signin.png'})
   await click('[data-auth-mode=legacy]')
   await fill('name','admin');await fill('pass',pass);await submit()
-  await fill('factor',recovery);await submit()
+  // The administrator opted out after testing recovery codes.
   await p.waitForSelector('nav [href="#identity"]')
   await click('nav [href="#identity"]')
   await p.waitForSelector('#identity-policy')

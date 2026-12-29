@@ -47,7 +47,7 @@ export async function mountAuth(root,{api,E,icon}){
     if(!otp&&!forgot)html+=field('pass',signup||mode==='reset'?'设置密码':'密码','password',`minlength="12" maxlength="128" placeholder="至少 12 位" autocomplete="${signup||mode==='reset'?'new-password':'current-password'}"`)
     if(signup&&cfg.review)html+=field('purpose','应用场景','text','maxlength="200" placeholder="简述你的用途"')
     if(forgot)html+='<small>重置链接有效期为 15 分钟。重置后，原有登录会话将全部失效。</small>'
-    if(otp)html+='<small>管理员请使用密码和身份验证器登录。</small>'
+    if(otp)html+='<small>管理员请使用密码登录。</small>'
     if(normal)html+=`<div class="row">${switcher('legacy','原账户名登录')}${switcher('forgot','忘记密码？')}</div>`
     html+=`<div class="err" role="alert"></div><div class="auth-note" role="status"></div><button class="button solid">${submit} ${icon('ArrowRight')}</button></form>`
     html+=normal?(cfg.registration?'<p>还没有账户？ <a href="/register">立即注册</a></p>':''):'<p><a href="/login">返回登录</a></p>'

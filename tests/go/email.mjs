@@ -84,12 +84,15 @@ async function tests(){
  await api('email-bind',{pass,email:old,code:(await mail(old)).code},member)
  assert.equal((await api('state',{},(await api('login',{email:old,pass})).cookie)).me.id,2)
  await api('login',{name:'member',pass},'',401)
- const step=await api('login',{name:'admin',pass})
+ const login=await api('login',{name:'admin',pass})
+ assert.ok(login.cookie&&!login.challenge&&!login.secret,'unbound admin needs only password')
+ const admin=login.cookie
+ assert.equal((await api('state',{},admin)).me.admin,true)
+ const step=await api('mfa-start',{pass},admin)
  assert.ok(!step.cookie&&step.secret&&step.qr)
  const {challenge}=step
- await api('mfa',{challenge,factor:'bad'},'',400)
- const result=await api('mfa',{challenge,factor:factor(step.secret)})
- const admin=result.cookie
+ await api('mfa',{challenge,factor:'bad'},admin,400)
+ const result=await api('mfa',{challenge,factor:factor(step.secret)},admin)
  assert.ok(admin&&result.recovery.length===8)
  await api('credit',{uid:state.me.id,amount:'2',ref:'test-mail-topup'},admin)
  await mail(email,'notice','充值')
@@ -100,7 +103,9 @@ async function tests(){
  assert.ok(again.challenge&&!again.secret&&!again.cookie)
  await api('mfa',{challenge:again.challenge,factor:result.recovery[0]})
  await api('mfa',{challenge:(await api('login',{name:'admin',pass})).challenge,factor:result.recovery[0]},'',400)
- await api('mfa-disable',{pass,factor:result.recovery[1]},admin,403)
+ await api('mfa-disable',{pass,factor:'invalid'},admin,400)
+ await api('mfa-disable',{pass,factor:result.recovery[1]},admin)
+ assert.ok((await api('login',{name:'admin',pass})).cookie)
  const policy=(registration,review)=>api('identity-policy',{registration,review,domains:'example.org',blocked:''},admin)
  await policy(true,true)
  await api('email-send',{email:'other@example.net',purpose:'register'},'',403)
@@ -144,7 +149,7 @@ async function tests(){
  assert.ok(locks.length)
  for(const key of locks)assert.ok((await cache.ttl(key))>0)
  console.log('PASS email registration, review, binding, code separation/lockout, concurrent single use, reset, admin MFA and recovery')
- if(process.env.UI)await (await import('./email-ui.cjs')).default(base,pass,mail,result.recovery[3],factor,unlock)
+ if(process.env.UI)await (await import('./email-ui.cjs')).default(base,pass,mail,factor,unlock)
 }
 let inbox
 try{

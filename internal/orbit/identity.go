@@ -83,7 +83,7 @@ func (s *server) authAction(w http.ResponseWriter, d db, me identity, b Object, 
 			target = address(b["email"])
 			s.consume(d.ctx, s.codeKey("bind", target, str(me.uid)), str(b["code"]))
 		} else {
-			require(!me.admin && a["totp_secret"] != nil, 403, "无法关闭双重验证")
+			require(a["totp_secret"] != nil, 403, "无法关闭双重验证")
 		}
 		s.tx(d.ctx, func(tx db) {
 			current := lockAccount(tx, me.uid)
@@ -189,7 +189,7 @@ func (s *server) signIn(w http.ResponseWriter, d db, b Object, ip string) Object
 		recordLogin(d, a["id"], ip, method, false)
 		panic(problem{401, "登录信息不正确或账户已停用"})
 	}
-	if a["admin"] == int64(1) || a["totp_secret"] != nil {
+	if a["totp_secret"] != nil {
 		return s.challenge(d, a, method, "")
 	}
 	s.tx(d.ctx, func(tx db) {

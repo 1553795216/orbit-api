@@ -14,7 +14,7 @@ export function securityUI({api,esc,btn,table,tr,badge,time,popup,passField,toas
       <h2>登录与安全</h2>
       <p>邮箱<b>${esc(a.email||'尚未绑定')}</b>${btn('email-bind',a.email?'更换':'立即绑定','link')}</p>
       ${!a.email?'<small>绑定后使用邮箱登录，账户余额、密钥与账单保持不变。</small>':''}
-      <p>身份验证器<b>${a.mfa?'已启用':'未启用'}</b>${s.me.admin?'管理员必需':btn(toggle,a.mfa?'关闭':'启用','link')}</p>
+      <p>身份验证器<b>${a.mfa?'已启用':'未启用'}</b>${btn(toggle,a.mfa?'关闭':'启用','link')}</p>
       </section>${events(s.logins)}`
   }
   function identity(){
@@ -36,7 +36,7 @@ export function securityUI({api,esc,btn,table,tr,badge,time,popup,passField,toas
       ${provider.templates?['code','reset','notice'].map((k,i)=>`<p>${['验证码','密码重置','账户通知'][i]}模板<b>${esc(provider.templates[k]||'未配置')}</b></p>`).join(''):''}
       <p>验证码<b>5 分钟内有效 · 最多 5 次尝试</b></p>
       <p>发送限制<b>60 秒一次 · 每邮箱 24 小时 20 次</b></p>
-      <p>管理员登录<b>密码及身份验证器</b></p>
+      <p>管理员登录<b>密码登录，双重验证可选</b></p>
       <small>发信凭据和模板 ID 由服务端配置。</small></section></div>
       ${events(rows,true)}`
   }
