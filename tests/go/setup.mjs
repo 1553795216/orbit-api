@@ -11,7 +11,7 @@ const dir=process.argv[2], box=dir+'/mail'
 mkdirSync(box)
 const db=new pg.Client({connectionString:process.env.DATABASE_URL})
 await db.connect()
-const pass='isolated-password-123'
+const pass='Setup-08' // Minimum length for web setup, bootstrap and login.
 const input={name:'superadmin',siteName:'自定义平台',pass,confirm:pass,registration:false,email:'admin@example.org'}
 let env,base,child
 async function start(schema,extra={},binary='orbit'){
@@ -77,7 +77,7 @@ try{
   assert.notEqual(old,current)
   assert.equal((await api('setup',{...input,token:old})).status,403)
   const submission={...input,token:current}
-  for(const invalid of [{confirm:'wrong'},{name:'!'},{siteName:' '},{pass:'short',confirm:'short'},{email:'bad'}]){
+  for(const invalid of [{confirm:'wrong'},{name:'!'},{siteName:' '},{pass:'short07',confirm:'short07'},{email:'bad'}]){
     assert.equal((await api('setup',{...submission,...invalid})).status,400)
   }
   const results=await Promise.all([api('setup',submission),api('setup',submission)])

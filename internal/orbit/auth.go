@@ -14,10 +14,12 @@ import (
 	"golang.org/x/crypto/scrypt"
 )
 
+const passwordLengthMessage = "密码长度须为 8 至 128 位"
+
 func password(pass, salt string) (string, error) {
 	length := len(utf16.Encode([]rune(pass)))
-	if length < 12 || length > 128 {
-		return "", errors.New("密码长度须为 12 至 128 位")
+	if length < 8 || length > 128 {
+		return "", errors.New(passwordLengthMessage)
 	}
 	k, e := scrypt.Key([]byte(pass), []byte(salt), 32768, 8, 1, 64)
 	return salt + ":" + hex.EncodeToString(k), e
@@ -25,7 +27,7 @@ func password(pass, salt string) (string, error) {
 func newPassword(v any) string {
 	raw, _ := v.(string)
 	p, e := password(raw, secret())
-	require(e == nil, 400, "密码长度须为 12 至 128 位")
+	require(e == nil, 400, passwordLengthMessage)
 	return p
 }
 func verify(v any, stored string) bool {

@@ -76,7 +76,7 @@ try{
     assert.deepEqual(Buffer.from(await (await fetch(base+'/'+name)).arrayBuffer()),readFileSync('public/'+name))
   }
   const api=async(action,b={},cookie='',s)=> (await request('/api/'+action,b,cookie,s)).data
-  const login=async name=>(await request('/api/login',{name,pass})).r.headers.get('set-cookie').split(';')[0]
+  const login=async (name,password=pass)=>(await request('/api/login',{name,pass:password})).r.headers.get('set-cookie').split(';')[0]
   const cat=await api('catalog')
   assert.ok(!('demo' in cat))
   await api('demo',{role:'admin'},'',401)
@@ -191,8 +191,10 @@ try{
   await api('activate',{token:invite.token,pass})
   await api('activate',{token:invite.token,pass},'',400)
   const invited=await login('invited')
-  await api('password',{old:pass,pass:pass+'-new'},invited)
+  const replacement='Change08'
+  await api('password',{old:pass,pass:replacement},invited)
   assert.deepEqual(await api('state',{},invited),{})
+  assert.ok(await login('invited',replacement))
   await op('access',{uid:invite.id,active:false})
   const kid=(await user('state')).keys.find(k=>k.name==='restricted').id
   await user('edit',{id:kid,active:false})

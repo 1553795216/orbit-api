@@ -306,7 +306,7 @@ function login(isRegister){
   if(site.emailAuth)return '<section class="signin" id="auth-panel" aria-live="polite"></section>'
   return `<section class="signin"><div class="box">${brand()}<h2>${isRegister?'申请开发者账户':'登录 '+E(site.siteName)}</h2>
   <form id="${isRegister?'apply':'login'}"><label>账户名<input required name="name" maxlength="40" placeholder="${isRegister?'4–40 位字母、数字或 . _ -':'输入账户名'}" autocomplete="username"></label>
-  <label>密码<input type="password" required name="pass" minlength="12" maxlength="128" placeholder="至少 12 位" autocomplete="${isRegister?'new-password':'current-password'}"></label>
+  <label>密码<input type="password" required name="pass" minlength="8" maxlength="128" placeholder="至少 8 位" autocomplete="${isRegister?'new-password':'current-password'}"></label>
   ${isRegister?'<label>应用场景<textarea name="purpose" rows="2" maxlength="200" required placeholder="简述用途，勿填写敏感信息"></textarea></label>':''}
   <div class="err" role="alert"></div><button class="button solid">${isRegister?'提交申请':'登录'} ${icon('ArrowRight')}</button></form>
   <p>${isRegister?'已有账户？ <a href="/login">登录</a>':site.registration===false?'请联系管理员开通账户。':'还没有账户？ <a href="/register">申请开通</a>'}</p></div></section>`

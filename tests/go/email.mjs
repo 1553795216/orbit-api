@@ -12,7 +12,7 @@ import {password} from './fixtures.mjs'
 import Redis from 'ioredis'
 const dir=process.argv[2],box=dir+'/mail'
 mkdirSync(box)
-const pass='local-test-only-1234'
+const pass='Email-08'
 const db=new pg.Client({connectionString:process.env.DATABASE_URL})
 await db.connect()
 assert.equal((await db.query("SELECT to_regclass('accounts') a")).rows[0].a,null)
@@ -137,11 +137,12 @@ async function tests(){
  await send(email,'reset')
  const {url}=await mail(email,'reset')
  const token=url.split('.').at(-1)
- await api('password-reset',{email,token,pass:pass+'-new'})
+ const replacement='Reset-08'
+ await api('password-reset',{email,token,pass:replacement})
  await api('password-reset',{email,token,pass},'',400)
  assert.ok(!(await api('state',{},client)).me)
  await api('login',{email,pass},'',401)
- assert.ok((await api('login',{email,pass:pass+'-new'})).cookie)
+ assert.ok((await api('login',{email,pass:replacement})).cookie)
  assert.ok((await api('identity-options',{},admin)).events.length>5)
  const staffEmail='operations@example.org'
  const created=await api('staff-create',{name:'op-user',role:'admin',current:pass,pass},admin)

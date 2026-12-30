@@ -96,7 +96,7 @@ function login(){
   <form id="activate">${passField('设置密码')}
   <p class="err"></p><button class="primary wide">激活账户 ${I('ArrowRight')}</button></form></div></div>`
 }
-const passField=(s,n='pass')=>`<label>${s}<input type="password" name="${n}" minlength="12" maxlength="128" required placeholder="至少 12 位" autocomplete="${s==='密码'||s==='当前密码'||n==='old'||n==='current'?'current-password':'new-password'}"></label>`
+const passField=(s,n='pass')=>`<label>${s}<input type="password" name="${n}" minlength="8" maxlength="128" required placeholder="至少 8 位" autocomplete="${s==='密码'||s==='当前密码'||n==='old'||n==='current'?'current-password':'new-password'}"></label>`
 const shell=workspace({state:()=>S,admin,I,esc,themeSwitch,popup,btn,copy,base})
 const page=shell.page
 const canIssue=()=>admin()||S.accounts[0]?.self

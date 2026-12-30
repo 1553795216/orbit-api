@@ -1,6 +1,25 @@
 package orbit
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
+
+func TestPasswordLength(t *testing.T) {
+	for _, n := range []int{7, 8, 11, 12, 128, 129} {
+		raw := strings.Repeat("a", n)
+		stored, err := password(raw, "test-salt")
+		if n < 8 || n > 128 {
+			if err == nil || stored != "" {
+				t.Errorf("accepted password of length %d", n)
+			}
+			continue
+		}
+		if err != nil || !verify(raw, stored) {
+			t.Errorf("could not set and verify password of length %d: %v", n, err)
+		}
+	}
+}
 
 func TestMoney(t *testing.T) {
 	if money("1234.56") != 1234560000000 || actual("1.000000001") != 1000000001 {

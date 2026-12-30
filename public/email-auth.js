@@ -45,7 +45,7 @@ export async function mountAuth(root,{api,E,icon,siteName='良策API'}){
     if(legacy)html+='<small>未绑定邮箱的原账户和管理员请在此登录。</small>'+field('name','账户名','text','autocomplete="username" maxlength="40"')
     else if(mode!=='reset')html+=field('email','邮箱地址','email',`placeholder="name@example.com" maxlength="254" autocomplete="username" value="${E(email)}"`)
     if(signup||otp)html+=`<div class="otp-row">${field('code','邮箱验证码','text','inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="6 位数字"')}<button type="button" data-send>获取验证码</button></div>`
-    if(!otp&&!forgot)html+=field('pass',signup||mode==='reset'?'设置密码':'密码','password',`minlength="12" maxlength="128" placeholder="至少 12 位" autocomplete="${signup||mode==='reset'?'new-password':'current-password'}"`)
+    if(!otp&&!forgot)html+=field('pass',signup||mode==='reset'?'设置密码':'密码','password',`minlength="8" maxlength="128" placeholder="至少 8 位" autocomplete="${signup||mode==='reset'?'new-password':'current-password'}"`)
     if(signup&&cfg.review)html+=field('purpose','应用场景','text','maxlength="200" placeholder="简述你的用途"')
     if(forgot)html+='<small>重置链接有效期为 15 分钟。重置后，原有登录会话将全部失效。</small>'
     if(otp)html+='<small>管理员请使用密码登录。</small>'
