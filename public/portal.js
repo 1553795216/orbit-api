@@ -138,7 +138,7 @@ function statusLine(){
 function guide(){
   const keys=site.role?'/'+site.role+'#keys':'/login'
   return `<section class="shell block sample" id="start"><div class="steps"><span class="eyebrow">QUICK START</span><h2>三步发出第一条请求</h2>
-    <h3><span>01</span> 获取密钥</h3><p>${site.role?'':applyLink()}在 <a href="${keys}">控制台</a> 创建密钥或向管理员领取。确认余额充足，将密钥保存到服务端环境变量 <code>ORBIT_API_KEY</code>。</p>
+    <h3><span>01</span> 获取密钥</h3><p>${site.role?'':applyLink()}在 <a href="${keys}">控制台</a> 创建密钥或向管理员领取。确认余额充足，将密钥保存到服务端环境变量 <code>LIANGCE_API_KEY</code>。</p>
     <h3><span>02</span> 设置接口地址</h3><div class="base"><code>${apiBase}</code>${copy(apiBase)}</div>
     <h3><span>03</span> 选择模型，复制示例</h3><select id="codeModel" aria-label="示例模型">${pick()}</select>
     <a class="accent" id="tryExample" href="/playground?model=${model}">在线调试 ${icon('ArrowRight')}</a></div>
@@ -248,7 +248,7 @@ function code(){
 from openai import OpenAI
 
 client = OpenAI(
-    api_key=os.environ["ORBIT_API_KEY"],
+    api_key=os.environ["LIANGCE_API_KEY"],
     base_url="${apiBase}"
 )
 response = client.chat.completions.create(
@@ -261,14 +261,14 @@ print(response.choices[0].message.content)`
 
 const client = new OpenAI({
   baseURL: '${apiBase}',
-  apiKey: process.env.ORBIT_API_KEY
+  apiKey: process.env.LIANGCE_API_KEY
 })
 const result = await client.chat.completions.create(
   ${JSON.stringify(data,null,2).replaceAll('\n','\n  ')}
 )
 console.log(result.choices[0].message.content)`
   return `curl ${apiBase}/chat/completions \\
-  -H "Authorization: Bearer $ORBIT_API_KEY" \\
+  -H "Authorization: Bearer $LIANGCE_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{
     "model": "${model}",
@@ -284,7 +284,7 @@ function snippet(){
 }
 function docs(){
   return `${heading('开发文档','通过兼容 OpenAI Chat Completions 的接口发送第一条请求。')}
-  <div class="docgrid"><div class="steps"><h3>01　获取 API 密钥</h3><p>${applyLink()}在 <a href="/console#keys">控制台</a> 创建密钥或联系管理员领取。将密钥保存到服务端环境变量 ORBIT_API_KEY。</p>
+  <div class="docgrid"><div class="steps"><h3>01　获取 API 密钥</h3><p>${applyLink()}在 <a href="/console#keys">控制台</a> 创建密钥或联系管理员领取。将密钥保存到服务端环境变量 LIANGCE_API_KEY。</p>
   <h3>02　配置 Base URL</h3><div class="base"><code>${apiBase}</code>${copy(apiBase)}</div>
   <h3>03　选择模型并发送请求</h3><select id="codeModel" aria-label="模型">${pick()}</select><p>使用 Python 或 Node.js 时，请先安装 openai 包。设置 stream 为 true 即可接收 SSE 流。</p></div>
   ${snippet()}</div>
@@ -295,7 +295,7 @@ function docs(){
 function playground(){
   return `${heading('在线调试','发送一条对话请求，查看模型输出、耗时和 Token 消耗。')}
   <div class="grid bench"><form class="box" id="run"><label>模型<select name="model">${pick()}</select></label>
-  <label>API Key<input autocomplete="off" name="key" type="password" placeholder="sk-orb-…" required></label>
+  <label>API Key<input autocomplete="off" name="key" type="password" placeholder="sk-lc-…" required></label>
   <label>用户消息<textarea rows="5" name="message" required maxlength="8000">用一句话介绍自己</textarea></label>
   <p class="note">仅发送至本站，按密钥所属账户计费。密钥不会写入浏览器存储。</p>
   <button class="button solid">${icon('Send')}发送请求</button> <a class="accent" href="${site.role?'/'+site.role+'#keys':'/login'}">获取密钥</a></form>
@@ -330,7 +330,10 @@ document.addEventListener('submit',async e=>{
   try{
     if(f.id==='run')return await run(data)
     await api(f.id,data)
-    if(f.id==='login')location.assign('/console')
+    if(f.id==='login'){
+      const {admin}=await api('session')
+      location.assign(admin?'/admin':'/console')
+    }
     else f.closest('.box').innerHTML=`<h2>申请已提交</h2><p>管理员审核通过后，用申请时设置的账户名和密码登录。请妥善保存登录信息。</p>${button('/login','返回登录')}`
   }catch(err){(f.id==='run'?$('#answer'):$('.err')).textContent=err.message}
   finally{b.disabled=false}
@@ -488,7 +491,7 @@ function scene(){
 async function init(){
   if(location.hash.startsWith('#activate=')){location.replace('/console'+location.hash);return}
   site=await api('catalog')
-  site.siteName||='良策 API'
+  site.siteName||='良策API'
   ids=Object.keys(site.models);period=site.period
   const slot=new URLSearchParams(location.search).get('period')
   if(['peak','off'].includes(slot))period=slot

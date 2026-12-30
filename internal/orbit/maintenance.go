@@ -68,11 +68,9 @@ func (s *server) maintenance(ctx context.Context) {
 				log.Print("账单巡检失败")
 			}
 			s.pool.Exec(ctx, "DELETE FROM sessions WHERE expires<$1", now())
-			if s.Email != nil {
-				s.pool.Exec(ctx, "DELETE FROM login_events WHERE ts<$1", now()-90*day)
-				if s.Email.notices {
-					s.lowBalanceMail(ctx)
-				}
+			s.pool.Exec(ctx, "DELETE FROM login_events WHERE ts<$1", now()-90*day)
+			if s.Email != nil && s.Email.notices {
+				s.lowBalanceMail(ctx)
 			}
 		}
 	}

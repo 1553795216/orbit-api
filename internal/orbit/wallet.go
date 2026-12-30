@@ -19,21 +19,27 @@ func keyLimits(b Object, rpm, expires, limit int64) (int64, int64) {
 	return rpm, expires
 }
 func (s *server) key(d db, me identity, action string, b Object, uid int64) Object {
-	a := d.one(`SELECT a.id,a.self,a.active,coalesce(g.rpm,$2::bigint) rpm FROM accounts a
+	model := str(b["model"])
+	choices := s.ModelOrder
+	if model != "" {
+		choices = []string{model}
+	}
+	a := d.one(`SELECT a.id,a.self,a.active,coalesce(g.rpm,$2::bigint) rpm,
+ (g.name IS NULL OR cardinality(g.models)=0 OR g.models && $3::text[]) permitted FROM accounts a
  LEFT JOIN memberships m ON m.uid=a.id LEFT JOIN customer_groups g ON g.name=m.group_name
- WHERE a.id=$1 AND a.admin=0 FOR UPDATE OF a`, uid, s.RPM)
+ WHERE a.id=$1 AND a.admin=0 FOR UPDATE OF a`, uid, s.RPM, choices)
 	require(a != nil, 400, "请选择客户")
 	require(me.admin || a["self"] == int64(1) && a["active"] == int64(1), 403, "请联系管理员管理密钥")
 	if action == "key" {
 		require(a["active"] == int64(1), 400, "请选择可用客户")
 		require(d.count("SELECT count(*) FROM keys WHERE uid=$1", uid) < 200, 400, "单个客户最多创建 200 把密钥")
-		model := str(b["model"])
 		_, ok := s.Models[model]
 		require(model == "" || ok, 400, "模型不存在")
+		require(a["permitted"] == true, 400, "所选范围内没有该客户分组可用的模型")
 		rpm, expires := keyLimits(b, 0, 0, a["rpm"].(int64))
-		token := "sk-orb-" + secret()
+		token := "sk-lc-" + secret()
 		kid := d.count(`INSERT INTO keys(uid,name,digest,mask,cap,created,model,rpm,expires)
-   VALUES($1,$2,$3,$4,$5,$6,nullif($7,''),$8,$9) RETURNING id`, uid, label(b["name"], 40), hash(token), "sk-orb-••••"+token[len(token)-5:], money(b["cap"]), now(), model, rpm, expires)
+   VALUES($1,$2,$3,$4,$5,$6,nullif($7,''),$8,$9) RETURNING id`, uid, label(b["name"], 40), hash(token), "sk-lc-••••"+token[len(token)-5:], money(b["cap"]), now(), model, rpm, expires)
 		d.audit(me.uid, "key", kid)
 		return Object{"token": token}
 	}

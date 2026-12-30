@@ -23,8 +23,23 @@ module.exports=async function adminUI(base,admin,customer){
    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width)
   }
   await p.setViewportSize({width:1350,height:960})
+  if(process.env.ORBIT_SHOTS){
+   for(const [name,theme] of [['admin-home','light'],['admin-mobile','dark'],['console-home','light'],['console-dark','dark'],['console-mobile','dark']]){
+    const isAdmin=name.startsWith('admin')
+    session=isAdmin?admin:customer
+    await p.setViewportSize(name.endsWith('mobile')?{width:390,height:844}:{width:1440,height:965})
+    await p.evaluate(theme=>OrbitTheme.choose(theme),theme)
+    await p.goto(base+(isAdmin?'/admin':'/console'))
+    await p.waitForSelector('main h1')
+    assert.equal(await p.locator('.rail .brand').textContent(),'良策API')
+    await p.screenshot({path:process.env.ORBIT_SHOTS+'/'+name+'.png',animations:'disabled'})
+   }
+   session=admin
+   await p.setViewportSize({width:1350,height:960})
+  }
   await p.goto(base+'/admin#ops')
   const click=name=>p.getByRole('button',{name,exact:true}).first().click()
+  const allowed='deepseek-v4.1-flash'
   await p.getByRole('link',{name:'客户分组',exact:true}).click()
   await click('新建分组')
   await p.locator('#group input[name=name]').fill('团队')
@@ -43,6 +58,21 @@ module.exports=async function adminUI(base,admin,customer){
    await p.fill('#search','VIP')
    assert.match(await p.innerText('.records tbody'),/legacy/)
   }
+  await click('发密钥')
+  const keyForm=p.locator('#key')
+  const keyModels=()=>keyForm.locator('[name=model] option:enabled').evaluateAll(options=>options.map(o=>o.value))
+  assert.equal(await keyForm.locator('[name=rpm]').getAttribute('max'),'100')
+  assert.deepEqual(await keyModels(),['',allowed])
+  await keyForm.locator('[name=uid]').selectOption('3',{force:true})
+  assert.equal(await keyForm.locator('[name=rpm]').getAttribute('max'),'60')
+  assert.ok((await keyModels()).includes('hy4'))
+  await keyForm.locator('[name=model]').selectOption('hy4',{force:true})
+  await keyForm.locator('[name=uid]').selectOption('2',{force:true})
+  assert.deepEqual(await keyModels(),['',allowed])
+  assert.ok(await keyForm.locator('.primary').isDisabled(),'do not silently widen a single-model key when the customer changes')
+  await keyForm.locator('[name=model]').selectOption(allowed,{force:true})
+  assert.ok(await keyForm.locator('.primary').isEnabled())
+  await p.click('[data-a=close]')
   await p.getByRole('link',{name:'渠道管理',exact:true}).click()
   await click('路由规则')
   await p.locator('#route input[name=weight]').fill('8')
@@ -66,7 +96,6 @@ module.exports=async function adminUI(base,admin,customer){
   // The VIP group only permits one model. Its 70% price is based on the
   // administrator's [1, 2, 3] override, not the public reference catalog.
   await p.setViewportSize({width:1350,height:960})
-  const allowed='deepseek-v4.1-flash'
   for(const path of ['/pricing','/pricing?model=hy4','/','/pricing?model='+allowed]){
    await p.goto(base+path)
    await p.waitForSelector('#choose',{state:'attached'})

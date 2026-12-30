@@ -27,7 +27,7 @@ export function securityUI({api,esc,btn,table,tr,badge,time,popup,passField,toas
         <p>管理员联系邮箱<b>${esc(options.contact||'未填写')}</b></p>
         <small>未启用邮件服务，联系邮箱不用于登录或密码重置。</small>
         <div class="err" role="alert"></div><button class="primary">保存策略</button>
-      </form></section>`
+      </form></section>${events(rows,true)}`
     return `<div class="title"><h1>注册与安全</h1><p>管理新用户准入规则，查看发信配置和登录记录。</p></div>
       <div class="security-grid"><section class="card settings"><h2>注册策略</h2>
       <form id="identity-policy">

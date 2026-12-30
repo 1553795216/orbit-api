@@ -49,8 +49,7 @@ func bootstrap(ctx context.Context, tx pgx.Tx) error {
 			return err
 		}
 	}
-	_, err = tx.Exec(ctx, `UPDATE installation SET installed_at=$1,token_hash=NULL,token_expires=NULL,
-        site_name=CASE WHEN $2 THEN site_name ELSE 'Orbit API' END`, now(), admin)
+	_, err = tx.Exec(ctx, "UPDATE installation SET installed_at=$1,token_hash=NULL,token_expires=NULL", now())
 	return err
 }
 
@@ -127,7 +126,7 @@ func (s *server) platformName() string {
 	if name := s.siteName.Load(); name != nil {
 		return *name
 	}
-	return "Orbit API"
+	return "良策API"
 }
 
 func (s *server) setup(w http.ResponseWriter, r *http.Request, b Object, ip string) Object {
@@ -174,7 +173,7 @@ func (s *server) setup(w http.ResponseWriter, r *http.Request, b Object, ip stri
 		uid := tx.count(`INSERT INTO accounts(name,pass,admin,email,email_verified_at) VALUES($1,$2,1,nullif($3,''),$4) RETURNING id`, name, encoded, email, verified)
 		tx.exec("UPDATE identity_policy SET registration=$1", open)
 		tx.audit(uid, "setup", name)
-		issueSession(tx, uid, ip, "setup", w)
+		s.issueSession(tx, uid, ip, "setup", w)
 	})
 	s.siteName.Store(&site)
 	return Object{"ok": true}

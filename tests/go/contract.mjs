@@ -14,7 +14,7 @@ await db.connect()
 assert.equal((await db.query("SELECT to_regclass('accounts') a")).rows[0].a,null)
 await db.query(readFileSync('postgres.sql','utf8'))
 const pass='integration-tests-only'
-const legacy='sk-lc-'+'a'.repeat(43)
+const legacy='sk-orb-'+'a'.repeat(43)
 await db.query("INSERT INTO accounts(name,admin,pass) VALUES('admin',1,$1),('legacy',0,$1)",[await password(pass)])
 await db.query("INSERT INTO keys(uid,name,digest,cap) VALUES(2,'legacy',$1,10000000000)",[hash(legacy)])
 const metrics={active:0,peak:0}
@@ -101,12 +101,17 @@ try{
   const payments=await Promise.all([1,2].map(()=>fetch(base+'/api/redeem',{method:'POST',headers:{cookie:customer,'x-lc-console':'1'},body:JSON.stringify({code})})))
   assert.deepEqual(payments.map(r=>r.status).sort(),[200,400])
   assert.equal((await user('state')).accounts[0].balance,11e9)
+  await op('credit',{uid:2,amount:12,ref:'over-balance',debit:true},400)
+  await op('credit',{uid:2,amount:1,ref:'test-refund',debit:true})
+  await op('credit',{uid:2,amount:1,ref:'test-refund',debit:true},409)
+  assert.equal((await user('state')).accounts[0].balance,10e9)
   assert.doesNotMatch(JSON.stringify(await user('state')),/"cost"|"rates"|"ops"/)
   const model='deepseek-v4.1-flash',rates={price:[1,2,3],cost:[0.5,1,1.5]}
   await op('pricing',{model,rates:{peak:rates,off:rates}})
   await op('policy',{uid:2,self:true,discount:80})
   assert.deepEqual((await user('catalog')).personal[model].off,[0.8,1.6,2.4])
   const key=(await user('key',{name:'restricted',model,cap:1})).token
+  assert.match(key,/^sk-lc-/)
   const models=async k=>JSON.parse((await request('/v1/models',undefined,k)).text).data
   assert.equal((await models(key)).length,1)
   assert.deepEqual((await models(legacy)).map(x=>x.id),originalOrder)
@@ -147,6 +152,14 @@ try{
   await op('reconcile',{id:payment.id,confirm:true},409)
   await op('group',{name:'VIP',discount:70,rpm:100,concurrency:1,models:[model]})
   await op('membership',{uid:2,group:'VIP'})
+  await op('key',{uid:2,name:'out-of-group',model:'hy4',cap:1},400)
+  await user('key',{name:'not-in-group',model:'hy4',cap:1},400)
+  assert.ok((await op('key',{uid:2,name:'group-approved',model,rpm:100,cap:1})).token)
+  await op('key',{uid:2,name:'above-group-limit',model,rpm:101,cap:1},400)
+  // An older group can reference a model removed from the rates file.
+  await db.query("UPDATE customer_groups SET models=ARRAY['retired-model'] WHERE name='VIP'")
+  await user('key',{name:'empty-group',cap:1},400)
+  await db.query("UPDATE customer_groups SET models=ARRAY[$1::text] WHERE name='VIP'",[model])
   await op('route',{id:'backup',weight:3,groups:['VIP'],mapping:{[model]:'provider-model'}})
   await user('route',{id:'primary'},403)
   assert.equal((await models(legacy)).length,1)

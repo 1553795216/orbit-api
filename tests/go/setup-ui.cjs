@@ -1,18 +1,70 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict')
-module.exports=async(base,token,pass)=>{
+module.exports=async(base,token,pass,{blockCookies=false}={})=>{
  const browser=await chromium.launch({channel:'chrome',headless:true})
  try{
   const page=await browser.newPage()
   const errors=[]
   page.setDefaultTimeout(6000)
   page.on('pageerror',e=>errors.push(e.message))
+  const checkMark=async selector=>{
+    const mark=page.locator(selector+' .brand-mark')
+    await mark.waitFor({state:'visible'})
+    assert.match(await mark.evaluate(el=>getComputedStyle(el).maskImage),/\/liangce\.png/)
+    assert.equal(await page.locator('link[rel=icon]').getAttribute('href'),'/liangce.png')
+  }
   await page.goto(base)
   await page.waitForURL(base+'/setup')
   await page.waitForSelector('#setup button[type=submit]:enabled')
   const input=k=>page.locator('#setup [name="'+k+'"]')
   assert.equal(await input('name').inputValue(),'superadmin')
-  assert.equal(await input('siteName').inputValue(),'Orbit API')
+  assert.equal(await input('siteName').inputValue(),'良策API')
   assert.ok(await input('registration').isChecked())
+  await checkMark('.brand')
+  if(blockCookies){
+    // Drop the cookie on both the setup and first password-login checks.
+    await page.route(base+'/api/session',async route=>{
+      const response=await route.fetch({headers:{...route.request().headers(),cookie:''}})
+      await route.fulfill({response})
+    },{times:2})
+    await input('token').fill(token)
+    await input('pass').fill(pass)
+    await input('confirm').fill(pass)
+    await page.click('#setup button[type=submit]')
+    await page.locator('#notice').filter({hasText:'无需重新初始化'}).waitFor()
+    assert.equal(await page.locator('#setup input').count(),0)
+    await page.getByRole('button',{name:'前往登录'}).click()
+    await page.waitForURL(base+'/login')
+    await page.fill('#login [name=name]','superadmin')
+    await page.fill('#login [name=pass]',pass)
+    await page.click('#login button')
+    await page.locator('#login .err').filter({hasText:'Cookie'}).waitFor()
+    assert.equal(page.url(),base+'/login')
+    await page.click('#login button')
+    await page.waitForURL(base+'/admin')
+    await page.reload()
+    await page.waitForSelector('nav [href="#staff"]')
+    assert.equal(await page.locator('.rail .brand').textContent(),'良策API')
+    await checkMark('.rail')
+    await page.click('.nav-trigger')
+    await checkMark('.rail')
+    await page.click('.nav-trigger')
+    await page.setViewportSize({width:812,height:752})
+    await page.reload()
+    await page.waitForSelector('main.page-home h1')
+    await checkMark('.rail')
+    assert.equal(await page.locator('.rail').count(),1)
+    if(process.env.ORBIT_SHOTS)await page.screenshot({path:process.env.ORBIT_SHOTS+'/admin-tablet.png',animations:'disabled'})
+    const links=await page.locator('nav a[href^="#"]').evaluateAll(items=>items.map(a=>a.hash))
+    for(const hash of links){
+      await page.evaluate(hash=>location.hash=hash,hash)
+      await page.waitForSelector('main.page-'+hash.slice(1)+' h1')
+      if(hash==='#identity')assert.match(await page.innerText('main'),/登录记录/)
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),812,hash)
+    }
+    assert.deepEqual(errors,[])
+    console.log('PASS blocked cookies, local sign-in and administrator reload')
+    return
+  }
   for(const width of [1440,390]){
    await page.setViewportSize({width,height:900})
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)
@@ -32,12 +84,15 @@ module.exports=async(base,token,pass)=>{
   })
   await page.waitForSelector('.rail .brand',{state:'attached'})
   assert.equal(await page.locator('.rail .brand').textContent(),'星云 AI')
+  await checkMark('.rail')
   await page.goto(base+'/setup')
   await page.waitForURL(base+'/login')
   await page.waitForSelector('#email-auth')
+  await checkMark('.auth-logo')
   assert.equal(await page.locator('header .wordmark strong').textContent(),'星云 AI')
   await page.goto(base+'/console#activate=placeholder')
   assert.equal(await page.locator('.auth .brand-name').textContent(),'星云 AI')
+  await checkMark('.auth')
   assert.deepEqual(errors,[])
   console.log('PASS first install UI, mobile, automatic sign-in and setup closure')
  }finally{await browser.close()}

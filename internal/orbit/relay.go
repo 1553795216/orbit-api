@@ -43,7 +43,7 @@ func (s *server) models(ctx context.Context, digest string) Object {
 		}
 		vendor := s.Vendors[id]
 		if vendor == "" {
-			vendor = "orbit"
+			vendor = "良策API"
 		}
 		data = append(data, Object{"id": id, "object": "model", "owned_by": vendor})
 	}

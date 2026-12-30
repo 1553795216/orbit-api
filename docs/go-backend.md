@@ -1,4 +1,4 @@
-# Orbit API 部署指南
+# 良策API 部署指南
 
 默认的 `Dockerfile` 在 Go 1.26 构建阶段编译程序，最终 Alpine 镜像以 UID 1000 运行。Compose 启动 Caddy、一个 Go 主节点、PostgreSQL 16 和 Redis 7。两个构建阶段的基础镜像按 SHA-256 摘要锁定，升级时同步更新标签和摘要并重新执行容器测试。只有 Caddy 发布端口。主节点负责门户、认证、计费、后台和 API 转发。
 
@@ -28,9 +28,11 @@ docker compose exec relay /app/orbit setup-token
 ```
 
 1. 打开 `https://你的域名/setup`，确认 PostgreSQL 和 Redis 均显示已连接。粘贴命令输出的凭证。凭证 30 分钟内有效，重新运行命令会立即作废旧凭证。
-2. 设置平台名（默认 `Orbit API`）、管理员账户（默认 `superadmin`）和 12 至 128 位密码。账户名可用 4 至 40 位英文字母、数字、点、横线或下划线。请将账户名和密码存入密码管理器。
+2. 设置平台名（默认 `良策API`）、管理员账户（默认 `superadmin`）和 12 至 128 位密码。账户名可用 4 至 40 位英文字母、数字、点、横线或下划线。请将账户名和密码存入密码管理器。
 3. 邮箱选填。已启用 SES 时，填写邮箱后需验证，之后使用邮箱和密码登录。留空的管理员可选择「原账户名登录」。未启用 SES 时，邮箱只作联系信息，后续启用 SES 仍需在个人设置中验证绑定。身份验证器默认关闭。
 4. 按需取消「开放用户注册」，超级管理员可稍后在后台「注册与安全」修改。点击「完成初始化并进入后台」后自动登录。安装凭证立即失效，再次打开 `/setup` 会转到 `/login`。
+
+已有站点升级时，主节点会将旧版默认平台名统一更新为「良策API」。自行设置的其他名称、账户和密码保持不变。
 
 **自动部署**。在空库首次启动前设置 `ADMIN_PASSWORD`（12 至 128 位），服务会自动创建管理员并跳过向导。账户名默认 `admin`，可用 `ADMIN_USERNAME` 指定。首次登录后修改密码，清空配置中的初始密码，并运行 `docker compose up -d --force-recreate relay`。若已启动副本，请同时更新副本。已有管理员时不会重设账户或密码。如果已有客户却缺少管理员，服务会停止初始化，请先核查数据库和备份。
 
@@ -43,6 +45,18 @@ docker compose exec relay /app/orbit reset-admin-password superadmin
 命令会输出一次随机新密码，撤销该管理员的全部网页登录会话和未用邀请，并写入审计记录。已绑定邮箱、已启用的身份验证器和 API 密钥保持不变。请用新密码登录后在个人设置中修改密码。
 
 直接运行 Go 时，请在项目根目录向命令注入主节点相同的 `DATABASE_URL`，分别使用 `go run ./cmd/orbit setup-token` 和 `go run ./cmd/orbit reset-admin-password superadmin`。
+
+## 本机调试与登录回跳
+
+安装完成后直接访问 `/login`。系统会在进入后台前确认浏览器能回传登录凭证。如果提示未保留登录状态，请允许本站使用 Cookie，并检查浏览器地址与 `PUBLIC_ORIGIN` 的协议、域名和端口是否一致。无需重新初始化或重置密码。
+
+正式部署沿用 HTTPS 和带 `Secure` 的 `__Host-lc` Cookie。部分浏览器在本机 HTTP 页面也会拒绝此 Cookie。仅在本机独立运行 Go 时，可在准备好数据库、Redis 和其余配置后使用以下命令。
+
+```sh
+HOST=127.0.0.1 PORT=3196 LOCAL_HTTP=1 PUBLIC_ORIGIN=http://localhost:3196 go run ./cmd/orbit
+```
+
+本机 HTTP 仅接受带端口的 `localhost` 或 `127.0.0.1`。始终使用配置中的同一地址访问。使用 Docker 调试时，在本地 Compose 覆盖文件的 `relay.environment` 显式配置 `LOCAL_HTTP` 和 `PUBLIC_ORIGIN`。让代理仅在 `127.0.0.1` 发布对应端口，转发原始 Host 和 Origin。切换协议后需重新登录。请勿将本机 HTTP 配置用于公网服务。
 
 ## 两级管理员权限
 

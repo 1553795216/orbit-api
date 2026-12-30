@@ -77,6 +77,7 @@ type config struct {
 	Models                                           map[string]Schedule
 	Holidays                                         []string
 	Origin, Host, Support, Scope                     string
+	localPort                                        string
 	Max, Concurrency, RPM, Queue, UpRPM, UpTPM, Pool int64
 	Proxy, Replica, AllowBelowCost                   bool
 	Channels                                         map[string]provider
@@ -90,6 +91,26 @@ var channelID = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,30}$`)
 var keyEnv = regexp.MustCompile(`^(DEEPSEEK_API_KEY|ORBIT_KEY_[A-Z0-9_]+)$`)
 
 const officialURL = "https://api.deepseek.com/chat/completions"
+
+// The cookie policy comes only from startup configuration, never request headers.
+func (c *config) setOrigin(local bool) error {
+	u, err := url.Parse(c.Origin)
+	if err != nil || u.Hostname() == "" || c.Origin != u.Scheme+"://"+u.Host {
+		return errors.New("PUBLIC_ORIGIN 地址无效")
+	}
+	c.Host = u.Host
+	c.localPort = ""
+	if local {
+		port, err := strconv.ParseUint(u.Port(), 10, 16)
+		if u.Scheme != "http" || (u.Hostname() != "localhost" && u.Hostname() != "127.0.0.1") || err != nil || port == 0 {
+			return errors.New("LOCAL_HTTP 仅限带端口的本机 HTTP 地址")
+		}
+		c.localPort = u.Port()
+	} else if u.Scheme != "https" {
+		return errors.New("PUBLIC_ORIGIN 应为 HTTPS 域名")
+	}
+	return nil
+}
 
 func readConfig() (config, error) {
 	var c config
@@ -114,11 +135,9 @@ func readConfig() (config, error) {
 		}
 	}
 	c.Origin = os.Getenv("PUBLIC_ORIGIN")
-	u, e := url.Parse(c.Origin)
-	if e != nil || u.Host == "" || c.Origin != "https://"+u.Host {
-		return c, errors.New("PUBLIC_ORIGIN 应为 HTTPS 域名")
+	if e := c.setOrigin(os.Getenv("LOCAL_HTTP") == "1"); e != nil {
+		return c, e
 	}
-	c.Host = u.Host
 	c.Support = os.Getenv("SUPPORT_URL")
 	if c.Support != "" {
 		s, e := url.Parse(c.Support)

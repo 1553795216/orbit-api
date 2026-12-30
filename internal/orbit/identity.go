@@ -37,6 +37,7 @@ func newMember(d db, name, pass, email string, at int64) int64 {
 }
 func (s *server) identitySettings(d db, me identity, b Object) Object {
 	require(me.super, 403, "仅限超级管理员")
+	const recentLogins = `SELECT e.ts,e.ip,e.method,e.success,a.name FROM login_events e LEFT JOIN accounts a ON e.uid=a.id ORDER BY event_id DESC LIMIT 100`
 	if s.Email == nil {
 		if b != nil {
 			open, ok := b["registration"].(bool)
@@ -46,7 +47,7 @@ func (s *server) identitySettings(d db, me identity, b Object) Object {
 				tx.audit(me.uid, "identity", "注册="+str(open))
 			})
 		}
-		return Object{"policy": d.one("SELECT registration FROM identity_policy"), "contact": d.one("SELECT contact_email FROM installation")["contact_email"]}
+		return Object{"policy": d.one("SELECT registration FROM identity_policy"), "contact": d.one("SELECT contact_email FROM installation")["contact_email"], "events": d.all(recentLogins)}
 	}
 	if b != nil {
 		domainsAllowed, blocked := domains(b["domains"]), domains(b["blocked"])
@@ -58,8 +59,7 @@ func (s *server) identitySettings(d db, me identity, b Object) Object {
 			tx.audit(me.uid, "identity", "注册="+str(open)+" 审核="+str(review)+" 分组="+group)
 		})
 	}
-	return Object{"policy": d.one(policyQuery), "provider": s.Email.info,
-		"events": d.all(`SELECT e.ts,e.ip,e.method,e.success,a.name FROM login_events e LEFT JOIN accounts a ON e.uid=a.id ORDER BY event_id DESC LIMIT 100`)}
+	return Object{"policy": d.one(policyQuery), "provider": s.Email.info, "events": d.all(recentLogins)}
 }
 func (s *server) securityState(d db, me identity, v Object) Object {
 	if s.Email != nil {
@@ -72,8 +72,6 @@ func (s *server) authAction(w http.ResponseWriter, d db, me identity, b Object, 
 	switch action {
 	case "email-send":
 		return s.sendCode(d, me, b)
-	case "login":
-		return s.signIn(w, d, b, ip)
 	case "mfa":
 		return s.completeChallenge(w, d, me, b, ip, sid)
 	case "mfa-start", "mfa-disable", "email-bind":
@@ -125,7 +123,7 @@ func (s *server) authAction(w http.ResponseWriter, d db, me identity, b Object, 
 				tx.exec("INSERT INTO applications(name,pass,email,purpose,ts,email_verified_at) VALUES($1,$2,$3,$4,$5,$5)", name, pass, to, label(b["purpose"], 200), now())
 			} else {
 				uid := newMember(tx, name, pass, to, now())
-				issueSession(tx, uid, ip, "register", w)
+				s.issueSession(tx, uid, ip, "register", w)
 			}
 		})
 		return Object{"pending": pending}
@@ -168,17 +166,19 @@ func sameCredentials(a, b Object) bool {
 func recordLogin(d db, uid any, ip, method string, success bool) {
 	d.exec("INSERT INTO login_events(uid,ts,ip,method,success) VALUES($1,$2,$3,$4,$5)", uid, now(), ip, method, success)
 }
-func issueSession(d db, uid int64, ip, method string, w http.ResponseWriter) {
+func (s *server) issueSession(d db, uid int64, ip, method string, w http.ResponseWriter) {
 	token := secret()
 	d.exec("UPDATE accounts SET last_login_at=$1,last_login_ip=$2 WHERE id=$3", now(), ip, uid)
 	recordLogin(d, uid, ip, method, true)
 	d.exec("INSERT INTO sessions(digest,uid,expires) VALUES($1,$2,$3)", hash(token), uid, now()+day/2)
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: token, Path: "/", MaxAge: 43200, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	s.setSessionCookie(w, token)
 }
 func (s *server) signIn(w http.ResponseWriter, d db, b Object, ip string) Object {
 	var a Object
 	method := "password"
-	if b["email"] != nil {
+	if s.Email == nil {
+		a = d.one(authFields+" WHERE name=$1 AND active=1", label(b["name"], 40))
+	} else if b["email"] != nil {
 		email := address(b["email"])
 		s.hit(d.ctx, "login:"+email, 10)
 		a = d.one(authFields+" WHERE email=$1 AND active=1", email)
@@ -197,13 +197,17 @@ func (s *server) signIn(w http.ResponseWriter, d db, b Object, ip string) Object
 		panic(problem{401, "登录信息不正确或账户已停用"})
 	}
 	if a["totp_secret"] != nil {
+		require(s.Email != nil, 403, "请检查认证服务配置")
 		return s.challenge(d, a, method, "")
 	}
 	s.tx(d.ctx, func(tx db) {
 		uid := a["id"].(int64)
 		require(sameCredentials(lockAccount(tx, uid), a), 401, "请重新登录")
-		issueSession(tx, uid, ip, method, w)
+		s.issueSession(tx, uid, ip, method, w)
 	})
+	if s.Email == nil {
+		return Object{"ok": true}
+	}
 	s.loginNotice(a, ip)
 	return Object{"bind": a["email"] == nil}
 }

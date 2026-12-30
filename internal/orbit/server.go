@@ -125,7 +125,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				defer cancel()
 				send(w, 200, Object{"postgres": s.pool.Ping(t) == nil, "redis": s.redis.Ping(t).Err() == nil, "emailAuth": s.Email != nil})
 				return
-			case "/setup", "/setup.css", "/setup.js", "/mark.svg":
+			case "/setup", "/setup.css", "/setup.js", "/liangce.png":
 				require(static(w, r), 404, "页面不存在")
 				return
 			}
@@ -325,7 +325,7 @@ func Run(parent context.Context) error {
 	if e != nil {
 		return e
 	}
-	log.Printf("Orbit Go listening on %s", srv.Addr)
+	log.Printf("良策API 正在监听 %s", srv.Addr)
 	finished := make(chan error, 1)
 	go func() { finished <- srv.Serve(listener) }()
 	if !s.Replica {

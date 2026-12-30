@@ -1,4 +1,4 @@
-// Orbit Select：把原生 <select> 增强为统一风格的浮层下拉选择器。
+// 良策API 下拉选择器：把原生 <select> 增强为统一风格的浮层下拉选择器。
 // 原生 select 保留在 DOM 中（表单提交、FormData、读取 .value 均不受影响），
 // 触发按钮、分组、厂商图标、搜索框与键盘导航由本模块和 select.css 负责。
 import icons from './icons.js'

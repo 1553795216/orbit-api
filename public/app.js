@@ -15,6 +15,7 @@ const exact=n=>'¥'+Number(((n||0)/unit).toFixed(9))
 const time=(t,len=19)=>new Date(t+28800000).toISOString().replace('T',' ').slice(0,len)
 let accounts=new Map(),keyById=new Map(),keyCounts=new Map(),groups=new Map()
 const groupOf=a=>groups.get(a?.group)
+const accountRPM=uid=>groupOf(accounts.get(Number(uid)))?.rpm||S.rpm
 const accountRows=(rows,status)=>rows.map(a=>({item:a,match:[a.name,a.email,a.group||'未分组'].join(' '),status:status?.(a)}))
 const effectiveDiscount=a=>Math.min(a.discount,groupOf(a)?.discount??100)
 const acc=id=>esc(accounts.get(Number(id))?.name), keyName=id=>esc(keyById.get(Number(id))?.name)
@@ -87,7 +88,7 @@ function login(){
     location.replace('/login')
     return
   }
-  const siteName=S.siteName||'良策 API'
+  const siteName=S.siteName||'良策API'
   document.title='设置登录密码 · '+siteName
   const brand=`<a href="/" class="brand"><i class="brand-mark" aria-hidden="true"></i><strong class="brand-name">${esc(siteName)}</strong></a>`
   root.innerHTML=`<div class="auth"><header><div class="wrap">${brand}<div class="account">${themeSwitch()}</div></div></header><div class="card"><h1>设置登录密码</h1>
@@ -169,8 +170,8 @@ function keys(){
     status:k.expires&&k.expires<=S.now?'expired':k.active&&accounts.get(k.uid)?.active?'enabled':'disabled'}))
   return title('API 密钥','密钥共享账户余额，额度为累计消费上限。'+(canIssue()?'':'发放、停用或调整密钥请联系管理员。'),docsLink+(canIssue()?addKey():''))+
     records(rows,['密钥名称',...column('客户'),'密钥','可用模型','已用 / 额度','限频 / 有效期','状态','操作'],k=>tr([
-      `<span class="table-name">${I('KeyRound',15)}${esc(k.name)}</span>`,...column(acc(k.uid)),`<code>${esc(k.mask||'—')}</code>`,esc(k.model||'全部模型'),quota(k),
-      (k.rpm||groupOf(accounts.get(k.uid))?.rpm||S.rpm)+' 次 / 分钟<br><small>'+(k.expires?time(k.expires-1,10):'长期有效')+'</small>',
+      `<span class="table-name">${I('KeyRound',15)}${esc(k.name)}</span>`,...column(acc(k.uid)),`<code>${esc(k.mask||'—')}</code>`,esc(k.model||'全部可用模型'),quota(k),
+      Math.min(k.rpm||Infinity,accountRPM(k.uid))+' 次 / 分钟<br><small>'+(k.expires?time(k.expires-1,10):'长期有效')+'</small>',
       k.expires&&k.expires<=S.now?badge('已过期','gold'):k.active?(accounts.get(k.uid)?.active?badge('已启用'):badge('客户停用','red')):badge('已停用','gray'),
       tools(canIssue()?btn('limit','调整限制','link',k.id)+btn('toggle',k.active?'停用':'启用','link',k.id):'',btn('keylog','日志','link',k.id))
     ]),'搜索密钥、模型或客户',statusOptions)
@@ -231,11 +232,11 @@ function prices(){
 }
 function docs(){
   const example=`curl ${base}/chat/completions \\
-  -H "Authorization: Bearer $ORBIT_API_KEY" \\
+  -H "Authorization: Bearer $LIANGCE_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"model":"${names()[0]}","messages":[{"role":"user","content":"你好"}],"max_tokens":512}'`
   return title('接入文档','兼容 OpenAI Chat Completions 文本对话接口。',addKey())+
-  `<section class="card prose"><h2>1　准备 API 密钥</h2><p>${canIssue()?"在「API 密钥」中新建密钥，":"请向管理员领取密钥，"}妥善保存并在服务端配置环境变量 <code>ORBIT_API_KEY</code>。请勿在浏览器代码中公开密钥。</p>
+  `<section class="card prose"><h2>1　准备 API 密钥</h2><p>${canIssue()?"在「API 密钥」中新建密钥，":"请向管理员领取密钥，"}妥善保存并在服务端配置环境变量 <code>LIANGCE_API_KEY</code>。请勿在浏览器代码中公开密钥。</p>
   <h2>2　配置接口地址</h2><p>Base URL　<code>${base}</code>${copy(base)}</p>
   <p>GET /v1/models　查询可用模型　 ·　 POST /v1/chat/completions　发起对话</p>
   <h2>3　发送请求</h2><div class="codebox"><pre>${esc(example)}</pre>${copy(example)}</div>
@@ -294,7 +295,7 @@ async function render(){
   keyById=new Map(S.keys.map(k=>[k.id,k]))
   keyCounts=new Map()
   for(const k of S.keys)keyCounts.set(k.uid,(keyCounts.get(k.uid)||0)+1)
-  document.title=shell.title(p)+' · '+(S.siteName||'良策 API')
+  document.title=shell.title(p)+' · '+(S.siteName||'良策API')
   root.innerHTML=shell.header(p)+`<main class="wrap page-${p}">${panels.includes(p)?ops.page(p):pages[p]()}</main>
     <footer class="wrap"><span>© ${S.today.slice(0,4)} 深圳市依然电商科技有限公司</span><div class="foot-links">${appearanceSelect()}<a href="${OFFICIAL}" target="_blank" rel="noopener noreferrer">良策官网 ${I('ArrowUpRight',13)}</a></div></footer>`
   shell.mounted()
@@ -324,8 +325,25 @@ async function detail(c){
   popup('调用详情',rows.map(([s,t])=>`<p class="flex">${s}<b>${t}</b></p>`).join('')+(owner()&&c.state==='review'?btn('review','核对用量','primary wide',c.id):'')+(owner()&&c.actual==null&&['ok','resolved'].includes(c.state)?btn('costs','录入实际成本','primary wide',c.id):''))
 }
 function keyFields(k={}){
-  return field('每分钟请求上限（0 表示沿用账户上限）','rpm','number',`min="0" max="${S.rpm}" value="${k.rpm||0}"`)+
+  return field('每分钟请求上限（0 表示沿用账户上限）','rpm','number',`min="0" max="${accountRPM(k.uid)}" value="${k.rpm||0}"`)+
     `<label>有效至当日结束（北京时间，留空长期有效）<input type="date" name="until" min="${S.today}" value="${k.expires?time(k.expires-1,10):''}"></label>`
+}
+function syncKeyOwner(form){
+  const {model,rpm,uid}=form.elements
+  const allowed=groupOf(accounts.get(Number(uid?.value)))?.models
+  const ids=names().filter(id=>!allowed?.length||allowed.includes(id))
+  const previous=model.value
+  rpm.max=accountRPM(uid?.value)
+  model.replaceChildren(new Option('全部可用模型',''),...ids.map(id=>new Option(id,id)))
+  const retry=previous&&!ids.includes(previous)
+  if(retry){
+    const prompt=new Option('请重新选择模型','!choose',true,true)
+    prompt.disabled=true
+    model.prepend(prompt)
+  }else model.value=previous
+  const submit=form.querySelector('.primary')
+  submit.disabled=!ids.length||!!retry
+  form.querySelector('.err').textContent=ids.length?'':'该客户暂无可用模型，请先检查分组设置。'
 }
 async function action(a,v,el){
   if(S.security&&['email-bind','bind-code','mfa-start','mfa-disable'].includes(a))return security.act(a,el)
@@ -355,7 +373,7 @@ async function action(a,v,el){
   if(a==='close')return modal.close()
   if(a==='appearance'){OrbitTheme.choose(v);return}
   if(a==='account'){
-    popup(esc(S.me.name),`<a class="btn outline wide" href="#profile">${I('Settings')}个人设置</a><p>${shell.accountRole()} · ${esc(S.siteName||'良策 API')}</p>
+    popup(esc(S.me.name),`<a class="btn outline wide" href="#profile">${I('Settings')}个人设置</a><p>${shell.accountRole()} · ${esc(S.siteName||'良策API')}</p>
     ${btn('password','修改密码','wide outline')}${btn('logout','退出登录','wide primary')}`);return
   }
   if(a==='logout'){await api('logout');location.assign('/');return}
@@ -385,13 +403,16 @@ async function action(a,v,el){
     return
   }
   if((a==='addKey'||a==='credit')&&admin()&&!S.accounts.length)return action('customer')
-  if(a==='addKey')return popup('创建 API 密钥',ownerField(v)+field('密钥名称','name','text','placeholder="例如：客服系统"')+
-    '<label>模型权限'+select('model',models())+'</label>'+amount('累计额度上限（元）','cap','100')+keyFields()+'<p>密钥消费从客户账户扣除，创建密钥不会增加余额。</p>','key','创建密钥')
+  if(a==='addKey'){
+    popup('创建 API 密钥',ownerField(v)+field('密钥名称','name','text','placeholder="例如：客服系统"')+
+      '<label>模型权限'+select('model',[])+'</label>'+amount('累计额度上限（元）','cap','100')+keyFields()+'<p>密钥仅可调用客户分组允许的模型，费用从客户账户扣除。</p>','key','创建密钥')
+    return syncKeyOwner($('#key'))
+  }
   if(a==='policy'){
     const user=S.accounts.find(x=>x.id==v)
     return popup('定价与权限 · '+acc(v),field('按标准售价的百分之几计费（1–100）','discount','number','min="1" max="100" value="'+user.discount+'"')+
       ops.optional('每日消费上限（元，0 表示不限）','dailyCap',user.dailyCap)+ops.optional('低余额提醒（元，0 表示关闭）','low',user.low)+
-      '<label>密钥管理<select name="self"><option value="0">仅管理员发放和调整</option><option value="1" '+(user.self?'selected':'')+'>允许客户创建和调整所有密钥</option></select></label><p>例如填写 80 即八折，仅影响新请求。自助客户可调用全部上架模型，并能调整密钥限额，账户余额仍为总上限。</p>','policy','保存设置')
+      '<label>密钥管理<select name="self"><option value="0">仅管理员发放和调整</option><option value="1" '+(user.self?'selected':'')+'>允许客户创建和调整所有密钥</option></select></label><p>例如填写 80 即八折，仅影响新请求。自助客户可调用分组允许的模型，并能调整密钥限额，账户余额仍为总上限。</p>','policy','保存设置')
   }
   if(a==='credit')return popup('登记资金变动',ownerField(v)+'<label>类型<select name="type"><option value="credit">收款入账</option><option value="debit">退款扣减</option></select></label>'+amount('金额（元）')+field('唯一交易单号','ref')+'<p>请先确认线下交易已完成。此操作将直接修改客户余额。</p>','credit','确认记账')
   if(a==='limit'){
@@ -416,7 +437,7 @@ async function exportLog(){
   const csv=[cells(Object.keys(rows[0])),...rows.map(r=>cells(Object.values({...r,ts:time(r.ts),bill:r.bill/unit,hold:r.hold/unit,...(owner()?{cost:r.cost/unit,actual:r.actual==null?'':r.actual/unit}:{})})))].join('\r\n')
   const link=document.createElement('a')
   link.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}))
-  link.download='orbit-'+S.today+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+  link.download='良策API-'+S.today+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
 }
 async function submit(form){
   // 表单里有 name="id" 的输入框时会遮蔽 form.id 属性，这里读取特性值。
@@ -488,6 +509,11 @@ document.addEventListener('input',e=>{
   if(modal.open)ops.preview(e.target.form,selected)
 })
 document.addEventListener('change',({target:t})=>{
+  if(t.matches('#key select[name=uid]'))return syncKeyOwner(t.form)
+  if(t.matches('#key select[name=model]')){
+    t.querySelector('option:disabled')?.remove()
+    t.form.querySelector('.primary').disabled=false
+  }
   if(t.matches('[data-appearance-select]')){OrbitTheme.choose(t.value);return}
   if(t.closest('.toolbar'))ops.change(t)
   if(t.closest('.records')&&t.name==='state'){listStatus=t.value;listPage=0;redrawList()}

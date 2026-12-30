@@ -1,5 +1,5 @@
 // Only loaded on the Go service's email sign-in and registration pages.
-export async function mountAuth(root,{api,E,icon,siteName='良策 API'}){
+export async function mountAuth(root,{api,E,icon,siteName='良策API'}){
   const cfg=await api('auth-config')
   let email='',challenge='',reset
   const login=location.pathname==='/login'
@@ -19,14 +19,15 @@ export async function mountAuth(root,{api,E,icon,siteName='良策 API'}){
   const modes={password:'密码登录',code:'验证码登录',legacy:'原账户登录',forgot:'找回密码',reset:'设置新密码',register:'注册开发者账户',mfa:'双重验证'}
   let mode=reset?'reset':login?'password':'register'
   function card(title,content){
-    root.innerHTML=`<div class="box email-box"><div class="auth-logo"><img width="33" height="33" src="/mark.svg" alt="">${E(siteName)}</div><h2>${title}</h2>${content}
+    root.innerHTML=`<div class="box email-box"><div class="auth-logo"><i class="brand-mark" aria-hidden="true"></i>${E(siteName)}</div><h2>${title}</h2>${content}
       </div>`
   }
   function complete(title,body){
     card(title,`<p>${body}</p><a class="button solid" href="/login">返回登录</a>`)
   }
-  function enter(r){
-    const dest='/console'+(r.bind?'#profile':'')
+  async function enter(r){
+    const {admin}=await api('session')
+    const dest=(admin?'/admin':'/console')+(r.bind?'#profile':'')
     if(r.recovery){
       card('保存恢复码',`<p>验证器丢失时可以用恢复码登录。每个仅可使用一次，请现在保存到安全位置。</p>
         <pre class="recovery">${r.recovery.map(E).join('\n')}</pre><a class="button solid" href="${dest}">已保存，继续</a>`)
@@ -105,7 +106,7 @@ export async function mountAuth(root,{api,E,icon,siteName='良策 API'}){
       if(!f.isConnected)return
       if(r.pending)return complete('申请已提交','请等待管理员审核，通过后即可使用邮箱登录。')
       if(r.challenge)return factor(r)
-      enter(r)
+      await enter(r)
     }catch(error){err.textContent=error.message}
     finally{b.disabled=false}
   })

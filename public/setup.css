@@ -3,6 +3,7 @@
 body{margin:0;min-height:100svh;display:grid;place-items:center;padding:36px 5vw;background:radial-gradient(ellipse at 18% 35%,#1830626b,transparent 46%),radial-gradient(ellipse at 88% 82%,#39216e45,transparent 45%)}
 main{width:min(100%,1040px);display:grid;grid-template-columns: minmax(0,1fr) minmax(0,1.45fr);gap:clamp(32px,6vw,84px);align-items:center}
 .brand{display:flex;align-items:center;gap:10px;font-weight:680;font-size:23px;letter-spacing:-.6px}
+.brand-mark{width:41px;height:34px;background:currentColor;-webkit-mask:url(/liangce.png) center/contain no-repeat;mask:url(/liangce.png) center/contain no-repeat}
 .art{margin:42px auto 26px;max-width:365px;background:radial-gradient(ellipse,#4376ff3b,transparent 70%)}
 svg{display:block;width:100%;filter:drop-shadow(0 0 15px #4775ff44)}
 small{color:var(--blue);font:600 12px ui-monospace,monospace;letter-spacing:.18em}
@@ -34,9 +35,9 @@ code{flex:1;color:#d7e2ff}
 .switch input:before{content:"";display:block;width:14px;height:14px;border-radius:50%;margin:3px;background:white}
 .switch input:checked:before{transform:translateX(16px)}
 #notice{color:var(--blue);min-height:21px}
-button[type=submit]{display:block;width:100%;border-radius:11px;font-weight:600;line-height:48px;color:white;background:linear-gradient(105deg,#386cea,#6455ee);box-shadow:0 7px 22px #3650f529,inset 0 1px #ffffff40}
-button[type=submit]:enabled:hover{filter:brightness(1.1)}
-button[type=submit] span{margin-left:6px}
+#setup>button:last-child{display:block;width:100%;border-radius:11px;font-weight:600;line-height:48px;color:white;background:linear-gradient(105deg,#386cea,#6455ee);box-shadow:0 7px 22px #3650f529,inset 0 1px #ffffff40}
+#setup>button:last-child:enabled:hover{filter:brightness(1.1)}
+#setup>button:last-child span{margin-left:6px}
 @media(max-width:790px){
  body{padding:24px 16px}
  main{max-width:550px;display:block}

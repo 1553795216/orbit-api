@@ -1,4 +1,4 @@
-/* Orbit Select — 统一风格的自定义下拉选择器（日间 / 夜间自动适配）。 */
+/* 良策API 下拉选择器 — 统一风格的自定义下拉选择器（日间 / 夜间自动适配）。 */
 :root{
   --osel-pop-bg:linear-gradient(180deg,#1a1d2f 0%,#121420 100%);
   --osel-border:#2d3249;--osel-divider:#23283b;

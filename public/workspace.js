@@ -53,7 +53,7 @@ export function workspace({state,admin,I,esc,themeSwitch,popup,btn,copy,base}){
     }).join('')}</section>`).join('')
     const group=groups().find(([,rows])=>rows.some(([id])=>id===current))?.[0]||'账户'
     return `<aside class="rail" aria-label="侧边栏">
-      <a class="brand" href="/" title="返回平台首页"><img class="brand-mark" alt="" src="/mark.svg"><strong>${esc(s.siteName||'良策 API')}</strong></a>
+      <a class="brand" href="/" title="返回平台首页"><i class="brand-mark" aria-hidden="true"></i><strong>${esc(s.siteName||'良策API')}</strong></a>
       <nav aria-label="${role}导航">${nav}</nav>
       <div class="rail-foot"><div class="base-copy"><div class="flex">${I('Cable',15)} API 地址 ${copy(base)}</div><code title="${esc(base)}">${esc(base)}</code></div>
       <a href="/" title="返回官网">${I('ExternalLink',16)}<span>返回官网</span></a></div>

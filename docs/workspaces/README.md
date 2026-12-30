@@ -4,7 +4,7 @@
 
 | 入口 | 主要操作 | 预览 |
 | --- | --- | --- |
-| `/admin` | 查看调用与渠道状态，处理开户。超级管理员还可查看毛利、处理充值和对账 | [桌面](admin-home.png) · [手机](admin-mobile.png) |
+| `/admin` | 查看调用与渠道状态，处理开户。超级管理员还可查看毛利、处理充值和对账 | [桌面](admin-home.png) · [平板](admin-tablet.png) · [手机](admin-mobile.png) |
 | `/admin#staff` | 超级管理员可新增、编辑、停启管理员和重置密码 | [桌面](staff.png) · [手机](staff-mobile.png) · [新增](staff-create.png) |
 | `/console` | 查看余额与个人用量，管理密钥、充值和接入 | [桌面](console-home.png) · [深色](console-dark.png) · [手机](console-mobile.png) |
 

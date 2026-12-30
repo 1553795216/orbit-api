@@ -1,4 +1,4 @@
-// Orbit API appearance manager. Loaded as a classic script in <head> so the saved
+// 良策API appearance manager. Loaded as a classic script in <head> so the saved
 // choice or the dark default is applied before the first paint.
 (function () {
   var KEY = 'orbit.appearance'

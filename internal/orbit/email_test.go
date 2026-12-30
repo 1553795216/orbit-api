@@ -59,7 +59,7 @@ func (c *capturingSES) SendEmailWithContext(ctx context.Context, r *ses.SendEmai
 func TestSESTemplate(t *testing.T) {
 	client := &capturingSES{}
 	mailer := sesSender{client: client, from: "sender@example.org", templates: map[string]uint64{"code": 123}}
-	m := message{"user@example.net", "code", "Orbit API", Object{"code": "001234", "purpose": "登录"}}
+	m := message{"user@example.net", "code", "良策API", Object{"code": "001234", "purpose": "登录"}}
 	if err := mailer.send(context.Background(), m); err != nil {
 		t.Fatal(err)
 	}

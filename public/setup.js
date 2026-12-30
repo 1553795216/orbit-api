@@ -71,7 +71,20 @@ form.addEventListener('submit',async e=>{
   try{
     const payload=Object.fromEntries(new FormData(form))
     payload.registration=fields.registration.checked
-    if(await post('setup',payload)){form.reset();location.replace('/admin')}
+    if(!await post('setup',payload))return
+    form.reset()
+    try{
+      if(await post('session',{}))location.replace('/admin')
+    }catch(err){
+      const heading=form.querySelector('h2')
+      heading.textContent='管理员已创建'
+      message('无需重新初始化。'+err.message,true)
+      submit.textContent='前往登录'
+      submit.type='button'
+      submit.disabled=false
+      submit.onclick=()=>location.replace('/login')
+      form.replaceChildren(heading,$('#notice'),submit)
+    }
   }catch(err){message(err.message,true);submit.disabled=false}
 })
 check()

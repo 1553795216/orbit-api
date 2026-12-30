@@ -53,11 +53,14 @@ CREATE TABLE IF NOT EXISTS recovery_codes(
 CREATE TABLE IF NOT EXISTS installation (
  singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
  installed_at bigint,
- site_name text NOT NULL DEFAULT '良策 API',
+ site_name text NOT NULL DEFAULT '良策API',
  contact_email text,
  token_hash text,
  token_expires bigint,
  CHECK(installed_at IS NULL OR (token_hash IS NULL AND token_expires IS NULL))
 );
+ALTER TABLE installation ALTER COLUMN site_name SET DEFAULT '良策API';
 INSERT INTO installation(singleton) VALUES(true) ON CONFLICT DO NOTHING;
+-- Upgrade previous defaults while keeping custom platform names.
+UPDATE installation SET site_name='良策API' WHERE site_name IN ('Orbit API','良策 API');
 INSERT INTO identity_policy(fingerprint) VALUES('') ON CONFLICT DO NOTHING;

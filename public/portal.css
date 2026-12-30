@@ -1,4 +1,4 @@
-/* Orbit API public portal. Dark is the default look; html[data-theme="light"] switches the palette. */
+/* 良策API public portal. Dark is the default look; html[data-theme="light"] switches the palette. */
 :root{
   color-scheme:dark;
   --bg:#040509;--ink:#f7f8fc;--hover-ink:#fff;--line:#232530;--line-strong:#464c6d;--muted:#9a9ead;--blue:#91a8ff;
@@ -385,6 +385,7 @@ pre span{color:var(--code-key)}
 #auth-panel{grid-template-columns:minmax(0,1fr)}
 #auth-panel .email-box{width:min(100%,456px);background:var(--rail-bg);border-radius:22px}
 .email-box .auth-logo{display:flex;align-items:center;gap:9px;font-size:18px;font-weight:650;letter-spacing:-.6px;margin-bottom:18px}
+.auth-logo .brand-mark{flex:none;width:36px;height:30px;margin:0}
 .email-box .tabs{width:100%;margin-bottom:22px}
 .email-box .tabs button{flex:1;justify-content:center;padding:9px 3px}
 .email-box .otp-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px;margin:18px 0}

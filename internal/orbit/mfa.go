@@ -91,7 +91,7 @@ func (s *server) completeChallenge(w http.ResponseWriter, d db, me identity, b O
 			result["recovery"] = codes
 		}
 		if t.Method != "enroll" {
-			issueSession(tx, t.UID, ip, t.Method+"+mfa", w)
+			s.issueSession(tx, t.UID, ip, t.Method+"+mfa", w)
 			result["bind"] = a["email"] == nil
 		}
 	})

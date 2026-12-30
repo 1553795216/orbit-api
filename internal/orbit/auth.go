@@ -116,7 +116,23 @@ func (d db) identity(s *server, sid string) identity {
 	return m
 }
 
-const cookieName = "__Host-lc"
+func (s *server) sessionCookie() http.Cookie {
+	c := http.Cookie{Name: "__Host-lc", Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: 43200}
+	if s.localPort != "" {
+		// WebKit rejects Secure cookies on plain HTTP even on localhost.
+		c.Name, c.Path, c.Secure = "lc_local_"+s.localPort, "/api/", false
+	}
+	return c
+}
+
+func (s *server) setSessionCookie(w http.ResponseWriter, token string) {
+	c := s.sessionCookie()
+	c.Value = token
+	if token == "" {
+		c.MaxAge = -1
+	}
+	http.SetCookie(w, &c)
+}
 
 var accountRE = regexp.MustCompile(`^[a-zA-Z0-9_.-]{4,40}$`)
 
@@ -124,14 +140,14 @@ func (s *server) console(w http.ResponseWriter, r *http.Request, action string, 
 	ctx := r.Context()
 	d := db{ctx, s.pool}
 	token := ""
-	if c, e := r.Cookie(cookieName); e == nil {
+	if c, e := r.Cookie(s.sessionCookie().Name); e == nil {
 		token = c.Value
 	}
 	sid := hash(token)
 	me := d.identity(s, sid)
 	if s.Email != nil {
 		switch action {
-		case "login", "apply", "email-send", "password-reset", "email-bind", "mfa", "mfa-start", "mfa-disable":
+		case "apply", "email-send", "password-reset", "email-bind", "mfa", "mfa-start", "mfa-disable":
 			return s.authAction(w, d, me, b, action, ip, sid)
 		case "auth-config":
 			return d.one("SELECT registration,review FROM identity_policy")
@@ -147,12 +163,17 @@ func (s *server) console(w http.ResponseWriter, r *http.Request, action string, 
 		return s.catalog(d, me)
 	case "status":
 		return s.status(d)
+	case "session":
+		require(me.uid != 0, 401, "浏览器未保留登录状态。请允许本站使用 Cookie，并确认访问地址正确。")
+		return Object{"admin": me.admin}
 	case "state":
 		if me.uid == 0 {
 			return Object{}
 		}
 		return s.securityState(d, me, s.state(d, me))
-	case "login", "logout", "apply", "activate", "password":
+	case "login":
+		return s.signIn(w, d, b, ip)
+	case "logout", "apply", "activate", "password":
 		return s.session(w, d, me, action, b, sid)
 	}
 	require(me.uid > 0, 401, "请重新登录")
@@ -211,17 +232,9 @@ func (s *server) console(w http.ResponseWriter, r *http.Request, action string, 
 }
 func (s *server) session(w http.ResponseWriter, d db, me identity, action string, b Object, sid string) Object {
 	ok := Object{"ok": true}
-	var pass, name, stored string
+	var pass, name string
 	var uid int64
-	var loginRole any
 	switch action {
-	case "login":
-		name = label(b["name"], 40)
-		a := d.one("SELECT id,pass,active,admin FROM accounts WHERE name=$1", name)
-		stored = str(a["pass"])
-		loginRole = a["admin"]
-		require(verify(b["pass"], stored) && a["active"] == int64(1), 401, "登录信息不正确或账户已停用")
-		uid = a["id"].(int64)
 	case "password":
 		require(me.uid > 0, 401, "请重新登录")
 		require(verify(b["old"], me.pass), 400, "当前密码不正确")
@@ -244,11 +257,6 @@ func (s *server) session(w http.ResponseWriter, d db, me identity, action string
 			require(tx.count("SELECT count(*) FROM applications") < 1000, 429, "申请队列已满")
 			tx.exec("INSERT INTO applications(name,pass,purpose,ts) VALUES($1,$2,$3,$4)", name, pass, label(b["purpose"], 200), now())
 			return
-		case "login":
-			require(tx.one("SELECT id FROM accounts WHERE id=$1 AND pass=$2 AND active=1 AND admin=$3 AND name=$4 FOR UPDATE", uid, stored, loginRole, name) != nil, 401, "请重新登录")
-			if loginRole == superCode || loginRole == adminCode {
-				tx.exec("UPDATE accounts SET last_login_at=$1 WHERE id=$2", now(), uid)
-			}
 		case "logout":
 			tx.exec("DELETE FROM sessions WHERE digest=$1", sid)
 			return
@@ -265,11 +273,10 @@ func (s *server) session(w http.ResponseWriter, d db, me identity, action string
 		tx.exec("INSERT INTO sessions(digest,uid,expires) VALUES($1,$2,$3)", hash(token), uid, now()+day/2)
 	})
 	if action != "apply" {
-		age := 43200
 		if action == "logout" {
-			age = -1
+			token = ""
 		}
-		http.SetCookie(w, &http.Cookie{Name: cookieName, Value: token, Path: "/", MaxAge: age, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+		s.setSessionCookie(w, token)
 	}
 	return ok
 }

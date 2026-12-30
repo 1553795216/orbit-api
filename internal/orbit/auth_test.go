@@ -17,3 +17,30 @@ func TestMoney(t *testing.T) {
 		})
 	}
 }
+
+func TestPublicOrigin(t *testing.T) {
+	for _, tc := range []struct {
+		origin       string
+		local, valid bool
+	}{
+		{"https://api.example.com", false, true},
+		{"https://localhost:3196", false, true},
+		{"http://localhost:3196", true, true},
+		{"http://127.0.0.1:3196", true, true},
+		{"http://localhost:3196", false, false},
+		{"https://api.example.com", true, false},
+		{"http://0.0.0.0:3196", true, false},
+		{"http://localhost.evil.example:3196", true, false},
+		{"http://localhost:3196@evil.example", true, false},
+		{"http://localhost:3196/path", true, false},
+		{"http://localhost:99999", true, false},
+		{"http://localhost", true, false},
+	} {
+		t.Run(tc.origin, func(t *testing.T) {
+			c := config{Origin: tc.origin}
+			if (c.setOrigin(tc.local) == nil) != tc.valid {
+				t.Errorf("unexpected origin validation with LOCAL_HTTP=%v", tc.local)
+			}
+		})
+	}
+}
